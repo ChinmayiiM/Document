@@ -1,0 +1,86 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Testing & linting
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+.secrets*
+secrets/
+
+# Local persistent document storage (never commit uploaded documents)
+storage/*
+!storage/.gitkeep
+
+# Local databases, dumps, and Docker data volumes / image archives
+*.sql.gz
+*.dump
+*.sqlite*
+*.db
+pgdata/
+postgres_data/
+*.tar
+*.tar.gz
+
+# Generated ML / HuggingFace / Ollama model artifacts
+.cache/
+hf_cache/
+ollama_models/
+*.gguf
+*.ggml
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+
+# Frontend (future phases)
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Logs & IDE / OS / PowerShell sandbox artifacts
+*.log
+logs/
+Microsoft/
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

@@ -1,0 +1,186 @@
+"""Application settings loaded from environment variables."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
+
+
+class Settings(BaseSettings):
+    """Central configuration for the Document Q&A backend."""
+
+    model_config = SettingsConfigDict(
+        env_file=("../.env", ".env"),
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # Application
+    app_name: str = "Document Q&A with Citations"
+    app_env: Literal["development", "test", "production"] = "development"
+    app_version: str = "0.1.0"
+    debug: bool = False
+    log_level: str = "INFO"
+    api_v1_prefix: str = "/api/v1"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    # Database
+    postgres_host: str = "localhost"
+    postgres_port: int = Field(default=5432, ge=1, le=65535)
+    postgres_db: str = "docqa"
+    postgres_user: str = "docqa"
+    postgres_password: str = "docqa_dev_password"
+    database_url: str | None = None
+    db_pool_size: int = Field(default=5, ge=1, le=100)
+    db_max_overflow: int = Field(default=10, ge=0, le=100)
+    db_echo: bool = False
+
+    # Local Storage & Upload Constraints
+    storage_dir: str = "./storage"
+    max_upload_size_mb: int = Field(default=25, ge=1, le=500)
+    allowed_extensions: str = ".pdf,.docx,.txt"
+    upload_stream_chunk_size_bytes: int = Field(default=65536, ge=4096, le=4194304)
+
+    # Extraction Safeguards
+    extraction_timeout_seconds: float = Field(default=60.0, ge=1.0, le=600.0)
+    max_extraction_pages: int = Field(default=1000, ge=1, le=10000)
+    max_extracted_chars_per_document: int = Field(default=10_000_000, ge=10_000, le=100_000_000)
+    max_docx_uncompressed_size_mb: int = Field(default=100, ge=1, le=1024)
+    scanned_page_min_chars: int = Field(default=20, ge=0, le=500)
+
+    # Chunking
+    chunk_size_tokens: int = Field(default=800, ge=1, le=8192)
+    chunk_overlap_tokens: int = Field(default=120, ge=0, le=4096)
+    tokenizer_model: str | None = None
+
+    # Embeddings
+    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedding_dimension: int = Field(default=384, ge=1, le=4096)
+    embedding_batch_size: int = Field(default=32, ge=1, le=512)
+    embedding_normalize: bool = True
+    embedding_device: str = "cpu"
+
+    # Retrieval & Generation
+    retrieval_top_k: int = Field(default=5, ge=1, le=100)
+    retrieval_max_top_k: int = Field(default=20, ge=1, le=100)
+    retrieval_min_score: float = Field(default=0.2, ge=0.0, le=1.0)
+    retrieval_max_query_length: int = Field(default=2000, ge=10, le=10000)
+    retrieval_max_document_ids: int = Field(default=50, ge=1, le=500)
+    retrieval_neighbor_window: int = Field(default=1, ge=0, le=3)
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "llama3.2"
+    ollama_timeout_seconds: float = Field(default=60.0, ge=1.0, le=600.0)
+    ollama_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
+    ollama_max_tokens: int = Field(default=768, ge=32, le=8192)
+    answer_max_question_length: int = Field(default=2000, ge=10, le=10000)
+    answer_max_context_chars: int = Field(default=12000, ge=500, le=100000)
+    answer_max_context_chunks: int = Field(default=8, ge=1, le=50)
+
+    @field_validator("database_url", "tokenizer_model", mode="before")
+    @classmethod
+    def _empty_str_to_none(cls, value: str | None) -> str | None:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("api_v1_prefix")
+    @classmethod
+    def _validate_api_prefix(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned.startswith("/"):
+            raise ValueError("api_v1_prefix must start with '/'")
+        return cleaned.rstrip("/") or "/"
+
+    @field_validator("log_level")
+    @classmethod
+    def _normalize_log_level(cls, value: str) -> str:
+        normalized = value.strip().upper()
+        valid_levels = {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"}
+        if normalized not in valid_levels:
+            raise ValueError(f"log_level must be one of {sorted(valid_levels)}")
+        return normalized
+
+    @field_validator("ollama_base_url")
+    @classmethod
+    def _validate_ollama_base_url(cls, value: str) -> str:
+        cleaned = value.strip().rstrip("/")
+        if not (cleaned.startswith("http://") or cleaned.startswith("https://")):
+            raise ValueError("ollama_base_url must start with 'http://' or 'https://'")
+        return cleaned
+
+    @field_validator("ollama_model")
+    @classmethod
+    def _validate_ollama_model(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("ollama_model cannot be empty")
+        return cleaned
+
+    @model_validator(mode="after")
+    def _validate_chunking_bounds(self) -> "Settings":
+        if self.chunk_overlap_tokens >= self.chunk_size_tokens:
+            raise ValueError("chunk_overlap_tokens must be strictly less than chunk_size_tokens")
+        if self.retrieval_top_k > self.retrieval_max_top_k:
+            raise ValueError("retrieval_top_k must be less than or equal to retrieval_max_top_k")
+        return self
+
+    @property
+    def sqlalchemy_database_url(self) -> str:
+        """Return explicit database_url or construct a PostgreSQL+psycopg2 URL."""
+        if self.database_url:
+            return self.database_url
+        url = URL.create(
+            drivername="postgresql+psycopg2",
+            username=self.postgres_user,
+            password=self.postgres_password,
+            host=self.postgres_host,
+            port=self.postgres_port,
+            database=self.postgres_db,
+        )
+        return url.render_as_string(hide_password=False)
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        """Parse comma-separated CORS origins."""
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def allowed_extension_set(self) -> set[str]:
+        """Return normalized lowercase dot-prefixed allowed file extensions."""
+        extensions: set[str] = set()
+        for item in self.allowed_extensions.split(","):
+            cleaned = item.strip().lower()
+            if not cleaned:
+                continue
+            if not cleaned.startswith("."):
+                cleaned = f".{cleaned}"
+            extensions.add(cleaned)
+        return extensions
+
+    @property
+    def storage_path(self) -> Path:
+        """Return resolved local storage root path."""
+        return Path(self.storage_dir).resolve()
+
+    @property
+    def max_upload_size_bytes(self) -> int:
+        """Return maximum allowed upload size in bytes."""
+        return self.max_upload_size_mb * 1024 * 1024
+
+    @property
+    def resolved_tokenizer_model(self) -> str:
+        """Return explicit tokenizer_model or default to the configured embedding_model."""
+        return self.tokenizer_model or self.embedding_model
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached application settings instance."""
+    try:
+        return Settings()
+    except PermissionError:
+        return Settings(_env_file=None)
