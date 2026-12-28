@@ -1,1 +1,1 @@
-"""Grounded answer generation, local Ollama integration, and citation validation."""
+"""Grounded answer generation, Google Gemini integration, and citation validation."""

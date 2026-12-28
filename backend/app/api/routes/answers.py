@@ -24,6 +24,7 @@ def get_answer_service(settings: Settings = Depends(get_settings)) -> AnswerGene
     responses={
         status.HTTP_404_NOT_FOUND: {"model": ErrorResponse},
         422: {"model": ErrorResponse},
+        status.HTTP_429_TOO_MANY_REQUESTS: {"model": ErrorResponse},
         status.HTTP_502_BAD_GATEWAY: {"model": ErrorResponse},
         status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ErrorResponse},
     },
@@ -34,7 +35,7 @@ def generate_grounded_answer(
     db: Session = Depends(get_db),
     service: AnswerGenerationService = Depends(get_answer_service),
 ) -> AnswerResponse:
-    """Retrieve passages, generate a local Ollama answer, and validate every citation."""
+    """Retrieve passages, generate a grounded Gemini answer, and validate every citation."""
     result = service.generate_answer(
         db=db,
         question=payload.question,

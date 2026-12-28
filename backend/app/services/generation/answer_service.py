@@ -1,8 +1,9 @@
-"""Grounded answer-generation orchestration reusing Phase 4 retrieval and local Ollama."""
+"""Grounded answer-generation orchestration reusing Phase 4 retrieval and Google Gemini."""
 
 import logging
 import time
 import uuid
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Literal
@@ -53,7 +54,7 @@ class RetrievalSummary:
 
 @dataclass(slots=True)
 class ProviderSummary:
-    """Sanitized metadata describing the local generation provider invocation."""
+    """Sanitized metadata describing the LLM generation provider invocation."""
 
     provider: str
     model: str
@@ -78,7 +79,7 @@ class AnswerResult:
 
 
 class AnswerGenerationService:
-    """Retrieve evidence, assemble bounded context, invoke local LLM, and validate citations."""
+    """Retrieve evidence, assemble bounded context, invoke Gemini, and validate citations."""
 
     def __init__(
         self,
@@ -119,8 +120,9 @@ class AnswerGenerationService:
         top_k: int | None = None,
         min_similarity: float | None = None,
         document_ids: Sequence[uuid.UUID] | None = None,
+        conversation_history: str | None = None,
     ) -> AnswerResult:
-        """Execute grounded retrieval -> context assembly -> local LLM -> citation validation."""
+        """Execute grounded retrieval -> context assembly -> Gemini -> citation validation."""
         started = time.perf_counter()
         cleaned_question = self._normalize_question(question)
 
@@ -134,7 +136,7 @@ class AnswerGenerationService:
             include_neighbors=False,
         )
 
-        # 2. Short-circuit if retrieval returned no relevant passages (do not call Ollama).
+        # 2. Short-circuit if retrieval returned no relevant passages (do not call the LLM).
         if not retrieval_result.results:
             elapsed_ms = (time.perf_counter() - started) * 1000.0
             logger.info(
@@ -171,17 +173,18 @@ class AnswerGenerationService:
         # 3. Assemble bounded, deduplicated, source-delimited context.
         assembled = self.context_assembler.assemble(retrieval_result.results)
 
-        # 4. Build strict grounded prompt and invoke local LLM provider.
+        # 4. Build strict grounded prompt and invoke Gemini provider.
         system_prompt, user_prompt = build_grounded_prompts(
             question=cleaned_question,
             assembled_context=assembled,
+            conversation_history=conversation_history,
         )
         llm_response = self.llm_provider.generate(
             LLMGenerationRequest(
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
-                temperature=self.settings.ollama_temperature,
-                max_tokens=self.settings.ollama_max_tokens,
+                temperature=self.settings.gemini_temperature,
+                max_tokens=self.settings.gemini_max_tokens,
                 expect_json=True,
             )
         )
@@ -205,14 +208,19 @@ class AnswerGenerationService:
             final_answer = _UNVERIFIED_CITATIONS_ANSWER
 
         elapsed_ms = (time.perf_counter() - started) * 1000.0
+        rejected_categories = dict(
+            Counter(item.failure_category for item in validated.rejected_citations)
+        )
         logger.info(
             "Grounded answer completed (status=%s, retrieved=%d, context=%d, "
-            "valid_citations=%d, rejected_citations=%d, question_len=%d, elapsed_ms=%.1f).",
+            "valid_citations=%d, rejected_citations=%d, rejected_categories=%s, "
+            "question_len=%d, elapsed_ms=%.1f).",
             status,
             retrieval_result.total_results,
             len(assembled.sources),
             len(validated.validated_citations),
             len(validated.rejected_citations),
+            rejected_categories,
             len(cleaned_question),
             elapsed_ms,
         )

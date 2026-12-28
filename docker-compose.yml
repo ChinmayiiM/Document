@@ -59,17 +59,15 @@ services:
       RETRIEVAL_MAX_QUERY_LENGTH: ${RETRIEVAL_MAX_QUERY_LENGTH:-2000}
       RETRIEVAL_MAX_DOCUMENT_IDS: ${RETRIEVAL_MAX_DOCUMENT_IDS:-50}
       RETRIEVAL_NEIGHBOR_WINDOW: ${RETRIEVAL_NEIGHBOR_WINDOW:-1}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
-      OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-60}
-      OLLAMA_TEMPERATURE: ${OLLAMA_TEMPERATURE:-0.1}
-      OLLAMA_MAX_TOKENS: ${OLLAMA_MAX_TOKENS:-768}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_TIMEOUT_SECONDS: ${GEMINI_TIMEOUT_SECONDS:-60}
+      GEMINI_TEMPERATURE: ${GEMINI_TEMPERATURE:-0.1}
+      GEMINI_MAX_TOKENS: ${GEMINI_MAX_TOKENS:-768}
       ANSWER_MAX_QUESTION_LENGTH: ${ANSWER_MAX_QUESTION_LENGTH:-2000}
       ANSWER_MAX_CONTEXT_CHARS: ${ANSWER_MAX_CONTEXT_CHARS:-12000}
       ANSWER_MAX_CONTEXT_CHUNKS: ${ANSWER_MAX_CONTEXT_CHUNKS:-8}
       RUN_MIGRATIONS_ON_STARTUP: "true"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     volumes:
@@ -90,6 +88,20 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8003}
+    container_name: docqa-frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   postgres_data:

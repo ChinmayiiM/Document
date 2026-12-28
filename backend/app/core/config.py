@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -71,16 +71,21 @@ class Settings(BaseSettings):
     retrieval_max_query_length: int = Field(default=2000, ge=10, le=10000)
     retrieval_max_document_ids: int = Field(default=50, ge=1, le=500)
     retrieval_neighbor_window: int = Field(default=1, ge=0, le=3)
-    ollama_base_url: str = "http://localhost:11434"
-    ollama_model: str = "llama3.2"
-    ollama_timeout_seconds: float = Field(default=60.0, ge=1.0, le=600.0)
-    ollama_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
-    ollama_max_tokens: int = Field(default=768, ge=32, le=8192)
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_timeout_seconds: float = Field(default=60.0, ge=1.0, le=600.0)
+    gemini_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
+    gemini_max_tokens: int = Field(default=768, ge=32, le=8192)
     answer_max_question_length: int = Field(default=2000, ge=10, le=10000)
     answer_max_context_chars: int = Field(default=12000, ge=500, le=100000)
     answer_max_context_chunks: int = Field(default=8, ge=1, le=50)
 
-    @field_validator("database_url", "tokenizer_model", mode="before")
+    # Conversations
+    conversation_history_max_messages: int = Field(default=6, ge=0, le=50)
+    conversation_history_max_chars: int = Field(default=4000, ge=0, le=32000)
+    conversation_max_title_length: int = Field(default=255, ge=1, le=255)
+
+    @field_validator("database_url", "tokenizer_model", "gemini_api_key", mode="before")
     @classmethod
     def _empty_str_to_none(cls, value: str | None) -> str | None:
         if isinstance(value, str) and not value.strip():
@@ -104,20 +109,12 @@ class Settings(BaseSettings):
             raise ValueError(f"log_level must be one of {sorted(valid_levels)}")
         return normalized
 
-    @field_validator("ollama_base_url")
+    @field_validator("gemini_model")
     @classmethod
-    def _validate_ollama_base_url(cls, value: str) -> str:
-        cleaned = value.strip().rstrip("/")
-        if not (cleaned.startswith("http://") or cleaned.startswith("https://")):
-            raise ValueError("ollama_base_url must start with 'http://' or 'https://'")
-        return cleaned
-
-    @field_validator("ollama_model")
-    @classmethod
-    def _validate_ollama_model(cls, value: str) -> str:
+    def _validate_gemini_model(cls, value: str) -> str:
         cleaned = value.strip()
         if not cleaned:
-            raise ValueError("ollama_model cannot be empty")
+            raise ValueError("gemini_model cannot be empty")
         return cleaned
 
     @model_validator(mode="after")
@@ -175,6 +172,14 @@ class Settings(BaseSettings):
     def resolved_tokenizer_model(self) -> str:
         """Return explicit tokenizer_model or default to the configured embedding_model."""
         return self.tokenizer_model or self.embedding_model
+
+    @property
+    def resolved_gemini_api_key(self) -> str | None:
+        """Return stripped Gemini API key string when configured, without exposing it in repr."""
+        if self.gemini_api_key is None:
+            return None
+        secret = self.gemini_api_key.get_secret_value().strip()
+        return secret or None
 
 
 @lru_cache(maxsize=1)

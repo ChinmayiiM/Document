@@ -1,29 +1,38 @@
-"""Managed registry for reusable local LLM provider instances."""
+"""Managed registry for reusable Google Gemini LLM provider instances."""
 
+import hashlib
 import threading
 
 from app.core.config import Settings
 from app.services.generation.base import BaseLLMProvider
-from app.services.generation.ollama_provider import OllamaProvider
+from app.services.generation.gemini_provider import GeminiProvider
 
 _registry_lock = threading.Lock()
-_provider_registry: dict[tuple[str, str, float], BaseLLMProvider] = {}
+_provider_registry: dict[tuple[str, float, str], BaseLLMProvider] = {}
+
+
+def _fingerprint_secret(secret: str | None) -> str:
+    """Hash API key so the raw secret is never stored in cache keys or logs."""
+    if not secret:
+        return "unset"
+    return hashlib.sha256(secret.encode("utf-8")).hexdigest()[:16]
 
 
 def get_llm_provider(settings: Settings) -> BaseLLMProvider:
-    """Return a cached local LLM provider matching the active settings."""
+    """Return a cached GeminiProvider matching the active settings."""
+    api_key = settings.resolved_gemini_api_key
     key = (
-        settings.ollama_base_url,
-        settings.ollama_model,
-        float(settings.ollama_timeout_seconds),
+        settings.gemini_model,
+        float(settings.gemini_timeout_seconds),
+        _fingerprint_secret(api_key),
     )
     with _registry_lock:
         provider = _provider_registry.get(key)
         if provider is None:
-            provider = OllamaProvider(
-                base_url=settings.ollama_base_url,
-                model_name=settings.ollama_model,
-                timeout_seconds=settings.ollama_timeout_seconds,
+            provider = GeminiProvider(
+                api_key=api_key,
+                model_name=settings.gemini_model,
+                timeout_seconds=settings.gemini_timeout_seconds,
             )
             _provider_registry[key] = provider
         return provider

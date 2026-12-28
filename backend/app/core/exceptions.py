@@ -62,6 +62,18 @@ class NotFoundError(AppException):
         )
 
 
+class ConflictError(AppException):
+    """Raised when an operation conflicts with existing resource state."""
+
+    def __init__(self, message: str, *, details: dict[str, Any] | None = None) -> None:
+        super().__init__(
+            message,
+            status_code=409,
+            error_code="conflict",
+            details=details,
+        )
+
+
 class RequestValidationException(AppException):
     """Raised when domain-level input validation fails."""
 
@@ -197,11 +209,11 @@ class IndexingError(AppException):
 
 
 class LLMProviderUnavailableError(AppException):
-    """Raised when the local LLM provider is unreachable or times out."""
+    """Raised when the configured LLM provider is unreachable or times out."""
 
     def __init__(
         self,
-        message: str = "Local language model service is currently unavailable.",
+        message: str = "Language model service is currently unavailable.",
         *,
         details: dict[str, Any] | None = None,
     ) -> None:
@@ -213,12 +225,46 @@ class LLMProviderUnavailableError(AppException):
         )
 
 
-class LLMModelNotFoundError(AppException):
-    """Raised when the configured model is not installed on the local LLM provider."""
+class LLMAuthenticationError(AppException):
+    """Raised when LLM provider authentication or API key validation fails."""
 
     def __init__(
         self,
-        message: str = "Configured language model is not available on the local provider.",
+        message: str = "Language model provider authentication failed.",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            status_code=503,
+            error_code="llm_authentication_error",
+            details=details,
+        )
+
+
+class LLMRateLimitError(AppException):
+    """Raised when the LLM provider rejects a request due to rate limit or quota exhaustion."""
+
+    def __init__(
+        self,
+        message: str = "Language model rate limit or quota exceeded. Please try again later.",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            status_code=429,
+            error_code="llm_rate_limited",
+            details=details,
+        )
+
+
+class LLMModelNotFoundError(AppException):
+    """Raised when the configured model is not available on the LLM provider."""
+
+    def __init__(
+        self,
+        message: str = "Configured language model is not available on the provider.",
         *,
         details: dict[str, Any] | None = None,
     ) -> None:
@@ -231,11 +277,11 @@ class LLMModelNotFoundError(AppException):
 
 
 class LLMGenerationError(AppException):
-    """Raised when the local LLM provider returns an invalid, empty, or unexpected response."""
+    """Raised when the LLM provider returns an invalid, empty, or unexpected response."""
 
     def __init__(
         self,
-        message: str = "Failed to generate a grounded answer from the local language model.",
+        message: str = "Failed to generate a grounded answer from the language model.",
         *,
         details: dict[str, Any] | None = None,
     ) -> None:

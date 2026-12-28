@@ -57,10 +57,9 @@ postgres_data/
 *.tar
 *.tar.gz
 
-# Generated ML / HuggingFace / Ollama model artifacts
+# Generated ML / HuggingFace model artifacts
 .cache/
 hf_cache/
-ollama_models/
 *.gguf
 *.ggml
 *.safetensors
@@ -73,6 +72,7 @@ ollama_models/
 node_modules/
 frontend/dist/
 frontend/.vite/
+*.tsbuildinfo
 
 # Logs & IDE / OS / PowerShell sandbox artifacts
 *.log

@@ -13,9 +13,11 @@ from sqlalchemy.orm import Session
 from app.api.routes.answers import get_answer_service
 from app.core.config import Settings
 from app.core.exceptions import (
+    LLMAuthenticationError,
     LLMGenerationError,
     LLMModelNotFoundError,
     LLMProviderUnavailableError,
+    LLMRateLimitError,
 )
 from app.db.session import get_db
 from app.main import create_app
@@ -45,14 +47,14 @@ _SOURCE_ATTR_RE = re.compile(
 class DeterministicFakeLLMProvider(BaseLLMProvider):
     """Deterministic fake LLM provider for PostgreSQL integration tests."""
 
-    provider_name = "fake-ollama"
+    provider_name = "fake-gemini"
 
     def __init__(
         self,
         *,
         responder: Callable[[LLMGenerationRequest], str] | None = None,
         exc: Exception | None = None,
-        model_name: str = "llama3.2-test",
+        model_name: str = "gemini-3.5-flash-lite-test",
     ) -> None:
         self.model_name = model_name
         self._responder = responder
@@ -267,7 +269,7 @@ def test_document_scoped_answer_excludes_other_documents_and_rejects_unretrieved
 def test_no_relevant_results_returns_insufficient_evidence_without_calling_llm(
     pg_session: Session,
 ) -> None:
-    """When retrieval finds no relevant chunks, Ollama is not called."""
+    """When retrieval finds no relevant chunks, the LLM provider is not called."""
     embedder = ControlledSemanticEmbeddingProvider()
     doc = _seed_indexed_document(
         pg_session,
@@ -301,7 +303,7 @@ def test_no_relevant_results_returns_insufficient_evidence_without_calling_llm(
 def test_answer_database_and_provider_failures_return_sanitized_errors(
     pg_session: Session,
 ) -> None:
-    """Verifies sanitized HTTP 503/502 error handling for DB and LLM provider failures."""
+    """Verifies sanitized HTTP 429/502/503 error handling for DB and LLM provider failures."""
     embedder = ControlledSemanticEmbeddingProvider()
     doc = _seed_indexed_document(
         pg_session,
@@ -311,14 +313,7 @@ def test_answer_database_and_provider_failures_return_sanitized_errors(
         chunks_spec=[(1, "page:1", None, "Full refund within 30 days for billing invoices.")],
     )
 
-    # 1. Database failure during retrieval -> 503
-    db_fail_client = _build_answers_client(pg_session, llm_provider=DeterministicFakeLLMProvider())
-    with patch.object(pg_session, "execute", side_effect=SQLAlchemyError("connection reset")):
-        db_resp = db_fail_client.post("/api/v1/answers", json={"question": "refund billing"})
-    assert db_resp.status_code == 503
-    assert db_resp.json()["error_code"] == "database_unavailable"
-
-    # 2. Ollama unavailable -> 503
+    # 1. LLM provider unavailable -> 503
     unavail_client = _build_answers_client(
         pg_session,
         llm_provider=DeterministicFakeLLMProvider(exc=LLMProviderUnavailableError()),
@@ -330,7 +325,7 @@ def test_answer_database_and_provider_failures_return_sanitized_errors(
     assert unavail_resp.status_code == 503
     assert unavail_resp.json()["error_code"] == "llm_provider_unavailable"
 
-    # 3. Ollama model missing -> 503
+    # 2. LLM model missing -> 503
     missing_model_client = _build_answers_client(
         pg_session,
         llm_provider=DeterministicFakeLLMProvider(exc=LLMModelNotFoundError()),
@@ -342,7 +337,31 @@ def test_answer_database_and_provider_failures_return_sanitized_errors(
     assert model_resp.status_code == 503
     assert model_resp.json()["error_code"] == "llm_model_not_found"
 
-    # 4. Malformed provider output -> 502
+    # 3. LLM authentication error -> 503
+    auth_client = _build_answers_client(
+        pg_session,
+        llm_provider=DeterministicFakeLLMProvider(exc=LLMAuthenticationError()),
+    )
+    auth_resp = auth_client.post(
+        "/api/v1/answers",
+        json={"question": "refund billing", "document_ids": [str(doc.id)]},
+    )
+    assert auth_resp.status_code == 503
+    assert auth_resp.json()["error_code"] == "llm_authentication_error"
+
+    # 4. LLM rate limit -> 429
+    rate_client = _build_answers_client(
+        pg_session,
+        llm_provider=DeterministicFakeLLMProvider(exc=LLMRateLimitError()),
+    )
+    rate_resp = rate_client.post(
+        "/api/v1/answers",
+        json={"question": "refund billing", "document_ids": [str(doc.id)]},
+    )
+    assert rate_resp.status_code == 429
+    assert rate_resp.json()["error_code"] == "llm_rate_limited"
+
+    # 5. Malformed provider output -> 502
     bad_gen_client = _build_answers_client(
         pg_session,
         llm_provider=DeterministicFakeLLMProvider(exc=LLMGenerationError()),
@@ -354,9 +373,16 @@ def test_answer_database_and_provider_failures_return_sanitized_errors(
     assert gen_resp.status_code == 502
     assert gen_resp.json()["error_code"] == "llm_generation_error"
 
+    # 6. Database failure during retrieval -> 503 (runs last as rollback clears uncommitted seed)
+    db_fail_client = _build_answers_client(pg_session, llm_provider=DeterministicFakeLLMProvider())
+    with patch.object(pg_session, "execute", side_effect=SQLAlchemyError("connection reset")):
+        db_resp = db_fail_client.post("/api/v1/answers", json={"question": "refund billing"})
+    assert db_resp.status_code == 503
+    assert db_resp.json()["error_code"] == "database_unavailable"
+
 
 def test_nonexistent_document_id_in_answers_returns_404(pg_session: Session) -> None:
-    """Nonexistent document_ids in POST /api/v1/answers return 404 before calling Ollama."""
+    """Nonexistent document_ids in POST /api/v1/answers return 404 before calling the LLM."""
     fake_llm = DeterministicFakeLLMProvider()
     client = _build_answers_client(pg_session, llm_provider=fake_llm)
     missing_id = str(uuid.uuid4())

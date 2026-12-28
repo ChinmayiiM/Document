@@ -182,8 +182,11 @@ class MessageCitation(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         nullable=False,
     )
     citation_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     document_name: Mapped[str] = mapped_column(String(512), nullable=False)
     page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source_locator: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    section_title: Mapped[str | None] = mapped_column(String(512), nullable=True)
     supporting_passage: Mapped[str] = mapped_column(Text, nullable=False)
     relevance_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     claim_text: Mapped[str | None] = mapped_column(Text, nullable=True)
