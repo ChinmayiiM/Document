@@ -46,6 +46,9 @@ services:
       ALLOWED_EXTENSIONS: ${ALLOWED_EXTENSIONS:-.pdf,.docx,.txt}
       CHUNK_SIZE_TOKENS: ${CHUNK_SIZE_TOKENS:-800}
       CHUNK_OVERLAP_TOKENS: ${CHUNK_OVERLAP_TOKENS:-120}
+      CHUNKING_STRATEGY: ${CHUNKING_STRATEGY:-token}
+      RECURSIVE_CHUNK_SIZE_CHARS: ${RECURSIVE_CHUNK_SIZE_CHARS:-1000}
+      RECURSIVE_CHUNK_OVERLAP_CHARS: ${RECURSIVE_CHUNK_OVERLAP_CHARS:-150}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
       EMBEDDING_DIMENSION: ${EMBEDDING_DIMENSION:-384}
       EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:-32}
@@ -73,6 +76,7 @@ services:
     volumes:
       - ./storage:/app/storage
       - hf_cache:/app/.cache/huggingface
+      - ./backend/evaluation_results:/app/evaluation_results
     depends_on:
       db:
         condition: service_healthy

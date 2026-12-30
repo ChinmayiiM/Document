@@ -1,71 +1,25 @@
-"""Token-aware, source-preserving document chunking service."""
+"""Token-aware, source-preserving document chunking strategy."""
 
 import re
-import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass, field
 from typing import Any
 
 from app.core.config import Settings
 from app.core.exceptions import ChunkingError
-from app.models.document import DocumentPage
+from app.services.chunking.base import (
+    BaseChunkingStrategy,
+    ChunkingStrategyName,
+    ChunkSourceUnit,
+    GeneratedChunk,
+    locate_char_offsets,
+)
 from app.services.chunking.tokenizer import TokenizerProtocol, get_tokenizer
 
 _PARAGRAPH_SPLIT_RE = re.compile(r"\n\s*\n+")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 
 
-@dataclass(slots=True)
-class ChunkSourceUnit:
-    """Normalized extracted source unit fed into the chunking service."""
-
-    document_id: uuid.UUID
-    page_id: uuid.UUID | None
-    unit_index: int
-    source_page_number: int | None
-    source_locator: str | None
-    section_title: str | None
-    text: str
-    extraction_method: str = "native"
-    metadata: dict[str, Any] = field(default_factory=dict)
-
-    @classmethod
-    def from_document_page(cls, page: DocumentPage) -> "ChunkSourceUnit":
-        """Build a ChunkSourceUnit from a persisted DocumentPage ORM instance."""
-        preferred_text = page.cleaned_text if page.cleaned_text is not None else page.raw_text
-        return cls(
-            document_id=page.document_id,
-            page_id=page.id,
-            unit_index=page.page_number,
-            source_page_number=page.source_page_number,
-            source_locator=page.source_locator,
-            section_title=page.section_title,
-            text=preferred_text or "",
-            extraction_method=page.extraction_method,
-            metadata=dict(page.metadata_json or {}),
-        )
-
-
-@dataclass(slots=True)
-class GeneratedChunk:
-    """Deterministic text chunk with exact token count and source citation metadata."""
-
-    document_id: uuid.UUID
-    page_id: uuid.UUID | None
-    chunk_index: int
-    page_start: int | None
-    page_end: int | None
-    source_page_number: int | None
-    source_locator: str | None
-    section_title: str | None
-    content: str
-    token_count: int
-    char_start: int | None
-    char_end: int | None
-    metadata: dict[str, Any] = field(default_factory=dict)
-
-
-class ChunkingService:
+class ChunkingService(BaseChunkingStrategy):
     """Split extracted source units into token-bounded overlapping chunks.
 
     Each chunk stays strictly within its originating source unit (PDF page,
@@ -89,6 +43,20 @@ class ChunkingService:
         self.tokenizer = tokenizer
         self.chunk_size_tokens = chunk_size_tokens
         self.chunk_overlap_tokens = chunk_overlap_tokens
+
+    @property
+    def strategy_name(self) -> str:
+        """Stable identifier for the token-aware chunking strategy."""
+        return ChunkingStrategyName.TOKEN.value
+
+    @property
+    def strategy_config(self) -> dict[str, Any]:
+        """Return JSON-serializable parameters used by this strategy."""
+        return {
+            "chunk_size_tokens": self.chunk_size_tokens,
+            "chunk_overlap_tokens": self.chunk_overlap_tokens,
+            "tokenizer": self.tokenizer.name,
+        }
 
     @classmethod
     def from_settings(
@@ -138,14 +106,12 @@ class ChunkingService:
                 segments.append((para, para_joiner))
                 continue
 
-            # Paragraph exceeds chunk size: try sentence/line splits first.
             sub_parts = [s.strip() for s in _SENTENCE_SPLIT_RE.split(para) if s.strip()]
             for s_idx, sub in enumerate(sub_parts):
                 sub_joiner = para_joiner if s_idx == 0 else " "
                 if self.tokenizer.count_tokens(sub) <= self.chunk_size_tokens:
                     segments.append((sub, sub_joiner))
                 else:
-                    # Single sentence/run exceeds chunk size: split by exact token windows.
                     token_pieces = self._split_long_segment_by_tokens(sub)
                     for t_idx, piece in enumerate(token_pieces):
                         segments.append((piece, sub_joiner if t_idx == 0 else " "))
@@ -169,7 +135,6 @@ class ChunkingService:
                 selected.append((seg_text, seg_joiner))
                 selected_tokens += seg_tokens
             elif not selected:
-                # Trailing segment alone is larger than overlap budget: slice trailing tokens.
                 token_ids = self.tokenizer.encode(seg_text)
                 tail_ids = token_ids[-self.chunk_overlap_tokens :]
                 tail_text = self.tokenizer.decode(tail_ids).strip()
@@ -181,7 +146,6 @@ class ChunkingService:
 
         selected.reverse()
         if selected:
-            # First segment in the new chunk never needs a leading joiner.
             selected[0] = (selected[0][0], "")
         return selected
 
@@ -231,7 +195,6 @@ class ChunkingService:
                     chunks.append(flushed)
 
                 overlap_parts = self._compute_overlap_prefix(current_parts)
-                # Ensure overlap + new segment fits; otherwise drop overlap to guarantee progress.
                 merged_parts = [*overlap_parts, (seg_text, seg_joiner or " ")]
                 if (
                     overlap_parts
@@ -258,27 +221,7 @@ class ChunkingService:
         search_cursor: int,
     ) -> tuple[int | None, int | None, int]:
         """Compute best-effort character offsets of `chunk_text` inside `source_text`."""
-        if not source_text or not chunk_text:
-            return None, None, search_cursor
-
-        pos = source_text.find(chunk_text, search_cursor)
-        if pos == -1:
-            pos = source_text.find(chunk_text)
-        if pos != -1:
-            end_pos = pos + len(chunk_text)
-            return pos, end_pos, max(search_cursor, pos + 1)
-
-        # Fallback: locate using a short anchor prefix when whitespace/tokenization shifted.
-        anchor = chunk_text[: min(48, len(chunk_text))].strip()
-        if anchor:
-            anchor_pos = source_text.find(anchor, search_cursor)
-            if anchor_pos == -1:
-                anchor_pos = source_text.find(anchor)
-            if anchor_pos != -1:
-                end_pos = min(len(source_text), anchor_pos + len(chunk_text))
-                return anchor_pos, end_pos, max(search_cursor, anchor_pos + 1)
-
-        return None, None, search_cursor
+        return locate_char_offsets(source_text, chunk_text, search_cursor)
 
     def chunk_source_units(
         self,
@@ -306,7 +249,7 @@ class ChunkingService:
                 if token_count <= 0:
                     continue
 
-                char_start, char_end, search_cursor = self._locate_char_offsets(
+                char_start, char_end, search_cursor = locate_char_offsets(
                     source_text=source_text,
                     chunk_text=cleaned_chunk,
                     search_cursor=search_cursor,
@@ -322,6 +265,8 @@ class ChunkingService:
                     "section_title": unit.section_title,
                     "extraction_method": unit.extraction_method,
                     "tokenizer": self.tokenizer.name,
+                    "chunking_strategy": self.strategy_name,
+                    "chunking_config": dict(self.strategy_config),
                 }
                 if unit.metadata:
                     chunk_meta["source_metadata"] = dict(unit.metadata)
@@ -340,17 +285,10 @@ class ChunkingService:
                         token_count=token_count,
                         char_start=char_start,
                         char_end=char_end,
+                        strategy_name=self.strategy_name,
                         metadata=chunk_meta,
                     )
                 )
                 chunk_index += 1
 
         return generated
-
-    def chunk_document_pages(
-        self,
-        pages: Sequence[DocumentPage],
-    ) -> list[GeneratedChunk]:
-        """Convert persisted DocumentPage rows into deterministic GeneratedChunk records."""
-        units = [ChunkSourceUnit.from_document_page(page) for page in pages]
-        return self.chunk_source_units(units)

@@ -84,3 +84,6 @@ Microsoft/
 *.swo
 .DS_Store
 Thumbs.db
+
+# Generated chunking evaluation reports (may reference private corpora)
+backend/evaluation_results/

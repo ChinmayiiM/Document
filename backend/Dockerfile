@@ -15,6 +15,7 @@ RUN pip install --upgrade pip \
 COPY pyproject.toml alembic.ini entrypoint.sh ./
 COPY alembic ./alembic
 COPY app ./app
+COPY evaluation_datasets ./evaluation_datasets
 
 RUN sed -i 's/\r$//' /app/entrypoint.sh \
     && chmod +x /app/entrypoint.sh \

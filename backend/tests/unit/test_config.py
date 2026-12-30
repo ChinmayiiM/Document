@@ -99,3 +99,36 @@ def test_cors_and_extension_parsing_and_storage_path(tmp_path: Path) -> None:
     assert settings.allowed_extension_set == {".pdf", ".docx", ".txt"}
     assert settings.storage_path == (tmp_path / "docs").resolve()
     assert settings.max_upload_size_bytes == 10 * 1024 * 1024
+
+
+def test_chunking_strategy_defaults_and_recursive_bounds_validation() -> None:
+    """Verify default chunking strategy and reject invalid recursive character bounds."""
+    defaults = Settings(_env_file=None)
+    assert defaults.chunking_strategy == "token"
+    assert defaults.recursive_chunk_size_chars == 1000
+    assert defaults.recursive_chunk_overlap_chars == 150
+
+    rec = Settings(
+        _env_file=None,
+        chunking_strategy="recursive_character",
+        recursive_chunk_size_chars=500,
+        recursive_chunk_overlap_chars=100,
+    )
+    assert rec.chunking_strategy == "recursive_character"
+
+    with pytest.raises(ValidationError, match="chunking_strategy"):
+        Settings(_env_file=None, chunking_strategy="unsupported")
+
+    with pytest.raises(ValidationError, match="recursive_chunk_overlap_chars"):
+        Settings(
+            _env_file=None,
+            recursive_chunk_size_chars=200,
+            recursive_chunk_overlap_chars=200,
+        )
+
+    with pytest.raises(ValidationError, match="recursive_chunk_size_chars"):
+        Settings(
+            _env_file=None,
+            recursive_chunk_size_chars=0,
+            recursive_chunk_overlap_chars=0,
+        )

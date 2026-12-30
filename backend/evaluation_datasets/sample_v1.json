@@ -1,0 +1,129 @@
+{
+  "dataset_name": "sample_chunking_eval",
+  "dataset_version": "1.0.0",
+  "description": "Small synthetic sample dataset for automated testing of the Phase 10 evaluation framework. This is NOT the Phase 11 50-page evaluation corpus.",
+  "is_sample_dataset": true,
+  "documents": [
+    {
+      "doc_id": "sample_policy_pdf",
+      "filename": "sample_policy.pdf",
+      "file_extension": ".pdf",
+      "title": "Sample Refund and Warranty Policy",
+      "units": [
+        {
+          "unit_index": 1,
+          "source_page_number": 1,
+          "source_locator": "page:1",
+          "section_title": "Refund Policy",
+          "extraction_method": "pymupdf",
+          "text": "Customers may request a full refund within 30 calendar days of purchase for annual subscriptions.\n\nRefund requests must include the original invoice number and are processed within five business days."
+        },
+        {
+          "unit_index": 2,
+          "source_page_number": 2,
+          "source_locator": "page:2",
+          "section_title": "Warranty Terms",
+          "extraction_method": "pymupdf",
+          "text": "Standard hardware warranty coverage lasts 24 months from the delivery date.\n\nBattery packs are covered for 12 months under normal usage conditions."
+        }
+      ]
+    },
+    {
+      "doc_id": "sample_ops_docx",
+      "filename": "sample_ops_guide.docx",
+      "file_extension": ".docx",
+      "title": "Sample Operations Guide",
+      "units": [
+        {
+          "unit_index": 1,
+          "source_page_number": null,
+          "source_locator": "section:1:paragraphs:0-1",
+          "section_title": "Support Hours",
+          "extraction_method": "python-docx",
+          "text": "Standard support hours run Monday through Friday from 09:00 to 18:00 UTC. Critical security incidents receive 24/7 escalation through the on-call engineer."
+        }
+      ]
+    },
+    {
+      "doc_id": "sample_notes_txt",
+      "filename": "sample_release_notes.txt",
+      "file_extension": ".txt",
+      "title": "Sample Release Notes",
+      "units": [
+        {
+          "unit_index": 1,
+          "source_page_number": null,
+          "source_locator": "lines:1-2",
+          "section_title": null,
+          "extraction_method": "plain-text",
+          "text": "Vector search uses 384-dimensional normalized embeddings generated locally with all-MiniLM-L6-v2.\nCitation validation strips any unverified source markers before returning an answer."
+        }
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "question_id": "q1_refund_window",
+      "query": "How many days do customers have to request a full refund?",
+      "category": "single_span_pdf",
+      "evidence_spans": [
+        {
+          "evidence_id": "e1_refund",
+          "doc_id": "sample_policy_pdf",
+          "page_number": 1,
+          "source_locator": "page:1",
+          "text": "Customers may request a full refund within 30 calendar days of purchase for annual subscriptions."
+        }
+      ]
+    },
+    {
+      "question_id": "q2_warranty_coverage",
+      "query": "How long are hardware and battery packs covered under warranty?",
+      "category": "multi_span_pdf",
+      "evidence_spans": [
+        {
+          "evidence_id": "e2_hardware",
+          "doc_id": "sample_policy_pdf",
+          "page_number": 2,
+          "source_locator": "page:2",
+          "text": "Standard hardware warranty coverage lasts 24 months from the delivery date."
+        },
+        {
+          "evidence_id": "e2_battery",
+          "doc_id": "sample_policy_pdf",
+          "page_number": 2,
+          "source_locator": "page:2",
+          "text": "Battery packs are covered for 12 months under normal usage conditions."
+        }
+      ]
+    },
+    {
+      "question_id": "q3_support_hours",
+      "query": "What are the standard support hours?",
+      "category": "docx_non_paginated",
+      "evidence_spans": [
+        {
+          "evidence_id": "e3_support",
+          "doc_id": "sample_ops_docx",
+          "page_number": null,
+          "source_locator": "section:1:paragraphs:0-1",
+          "text": "Standard support hours run Monday through Friday from 09:00 to 18:00 UTC."
+        }
+      ]
+    },
+    {
+      "question_id": "q4_embedding_dimension",
+      "query": "What embedding model and dimension does vector search use?",
+      "category": "txt_non_paginated",
+      "evidence_spans": [
+        {
+          "evidence_id": "e4_embeddings",
+          "doc_id": "sample_notes_txt",
+          "page_number": null,
+          "source_locator": "lines:1-2",
+          "text": "Vector search uses 384-dimensional normalized embeddings generated locally with all-MiniLM-L6-v2."
+        }
+      ]
+    }
+  ]
+}

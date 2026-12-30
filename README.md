@@ -1,281 +1,166 @@
 # Document Q&A with Citations
 
-A modular Retrieval-Augmented Generation (RAG) web application where every generated answer is grounded in uploaded documents (PDF, DOCX, TXT) and traceable to verified citations with document names, page numbers, and source passages.
+A Retrieval-Augmented Generation (RAG) web application for uploading PDF, DOCX, and TXT documents, asking questions in single-turn or persistent multi-turn conversations, and verifying every answer against server-validated citations with direct source navigation.
 
-> **Data & Privacy Note:** Document storage, text extraction, chunking, and Sentence Transformers embeddings run locally in PostgreSQL and Docker. However, **this application is not entirely offline**: when `POST /api/v1/answers` generates an answer (after retrieving relevant passages), the user's question and the retrieved document passages are sent to the **Google Gemini API** over HTTPS.
+> **Data & Privacy Note:** Document storage, text extraction, chunking, and Sentence Transformers embeddings run locally in Docker and PostgreSQL. **This application is not fully local/offline:** when generating an answer, the user's question and retrieved document passages are sent over HTTPS to the **Google Gemini API**.
 
-## Current Project Status
+---
 
-- **Phase 1 Implemented:** Project foundation, Docker & Docker Compose infrastructure, PostgreSQL 16 + pgvector schema and Alembic migrations, FastAPI skeleton with configuration, structured logging, standardized error handling, and health/readiness probes.
-- **Phase 2 Implemented:** Document upload, validation, secure local storage, modular text extraction (PDF via PyMuPDF, DOCX via python-docx, TXT via strict UTF-8/BOM), PostgreSQL persistence with source-location metadata, processing status tracking, and document management APIs.
-- **Phase 3 Implemented:** Token-aware, source-preserving document chunking (`800` tokens / `120` overlap), local Sentence Transformers embedding engine (`sentence-transformers/all-MiniLM-L6-v2`, 384-d normalized vectors), atomic idempotent indexing into PostgreSQL (`document_chunks` + `chunk_embeddings` with pgvector), and `POST /api/v1/documents/{id}/reindex`.
-- **Phase 4 Implemented:** Semantic search and retrieval engine (`POST /api/v1/search`) reusing the managed 384-d Sentence Transformers provider, PostgreSQL/pgvector cosine similarity search (`<=>`), similarity threshold filtering, optional document scoping (`document_ids`), optional neighboring-chunk context expansion, and verified source-location metadata.
-- **Phase 5 & Gemini Migration Finalized:** Grounded answer generation (`POST /api/v1/answers`) powered exclusively by the **Google Gemini API** via the official `google-genai` Python SDK (`GeminiProvider`), bounded untrusted-evidence context assembly, strict grounded prompt construction, structured JSON output, strict application-side citation validation against retrieved PostgreSQL records, and safe insufficient-evidence abstention.
+## Problem Statement
 
-> Subsequent phases (conversation persistence & chat sessions, RAG evaluation) will be implemented incrementally per phase approval.
+Reading and cross-referencing long technical, legal, or policy documents (50+ pages) is slow, while general-purpose chat tools can hallucinate facts or omit verifiable source locations. This project enforces document-grounded generation by separating local semantic retrieval (`pgvector`) from structured Gemini answer generation and validating every returned citation against stored PostgreSQL chunk records before displaying it to the user.
 
-## Architecture Overview
+## Key Features
+
+- **Multi-format document ingestion:** Upload `.pdf` (PyMuPDF), `.docx` (python-docx), and `.txt` (UTF-8) files with SHA-256 deduplication metadata, status tracking, and recoverable deletion.
+- **Source-preserving dual chunking:** Supports two configurable strategies—`token` (default: `800` tokens / `120` overlap) and `recursive_character` (`1,000` chars / `150` overlap)—while preserving 1-based PDF page locators (`page:N`) and section/line locators for DOCX/TXT.
+- **Local semantic retrieval:** Generates `384`-dimensional normalized embeddings locally via `sentence-transformers/all-MiniLM-L6-v2` and runs cosine similarity search (`<=>`) in PostgreSQL 16 + `pgvector`.
+- **Grounded Gemini Q&A & citation validation:** Uses the official `google-genai` SDK (`gemini-3.5-flash-lite` default) with structured JSON output, strict application-side `CitationValidator` checks (chunk ID, document ID, page/locator, and verbatim excerpt match), and automatic `insufficient_evidence` abstention when no verified citations pass.
+- **Persistent conversations & source navigation:** Create, rename, and delete conversations, attach specific documents, preserve multi-turn chat history and citations in PostgreSQL, and click any citation to jump to and highlight the exact source unit in the Document Detail viewer.
+- **Reproducible offline chunking evaluation:** CLI evaluation framework (`backend/app/evaluation/`) with a 59-page public-domain NIST SP 800-207 corpus (`28` questions, `39` verbatim evidence spans) and two completed real-embedding benchmark experiments.
+
+## Architecture & Technology Stack
+
+| Layer | Technology |
+| :--- | :--- |
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS, React Router, Axios |
+| Backend | FastAPI, Python 3.12, SQLAlchemy 2, Alembic, Pydantic Settings |
+| Database | PostgreSQL 16 + `pgvector` (`chunk_embeddings` 384-d vectors) |
+| Local Embeddings | `sentence-transformers/all-MiniLM-L6-v2` (CPU, cached in `hf_cache` volume) |
+| Answer Generation | Google Gemini API via official `google-genai` SDK |
+| Deployment | Docker Compose (`db`, `backend`, `frontend`) |
 
 ```text
-d:\doc/
-├── .env.example                           # Environment configuration template (keep .env out of Git)
-├── docker-compose.yml                     # PostgreSQL 16 + pgvector & FastAPI backend services + HF cache volume
-├── docker/postgres/init/                  # Postgres pgvector & pgcrypto extension init SQL
-├── storage/                               # Local persistent document storage (Docker volume mount)
+D:\doc\
+├── docker-compose.yml              # PostgreSQL 16 + pgvector, FastAPI backend, React frontend
+├── .env.example                    # Environment configuration template (keep .env out of Git)
+├── scripts/
+│   └── demo_preflight.ps1          # Read-only PowerShell preflight verification script
+├── docs/
+│   ├── CHUNKING_EVALUATION.md      # Framework methodology + Experiment 1 & 2 benchmark evidence
+│   ├── EVALUATION_CORPUS.md        # 59-page NIST SP 800-207 corpus provenance & annotations
+│   ├── DEMO_SCRIPT.md              # 5-7 minute demo script & recording/screenshot plan
+│   └── DEMO_CHECKLIST.md           # Step-by-step preflight checklist
+├── frontend/                       # React + TypeScript + Vite UI (Dashboard, Documents, Ask, Conversations)
 └── backend/
-    ├── Dockerfile                         # Python 3.12-slim + CPU PyTorch + Sentence Transformers + google-genai
-    ├── entrypoint.sh                      # Runs Alembic migrations before starting Uvicorn
-    ├── pyproject.toml                     # Project dependencies, pytest & ruff config
-    ├── requirements.txt                   # Runtime dependencies (includes official google-genai SDK & httpx)
-    ├── requirements-dev.txt               # Runtime + test/lint dependencies
-    ├── alembic.ini                        # Alembic configuration
-    ├── alembic/                           # Migrations: 0001 -> 0002 -> 0003 -> 0004_nullable_chunk_page_range
     ├── app/
-    │   ├── main.py                        # FastAPI app factory, lifespan, CORS, exception handlers
-    │   ├── api/
-    │   │   ├── router.py                  # Versioned /api/v1 router
-    │   │   └── routes/
-    │   │       ├── health.py              # GET /health/live and GET /health/ready
-    │   │       ├── documents.py           # Document upload, status, detail, reindex & delete endpoints
-    │   │       ├── search.py              # POST /api/v1/search semantic retrieval endpoint
-    │   │       └── answers.py             # POST /api/v1/answers grounded Q&A endpoint
-    │   ├── core/                          # Settings (pydantic-settings), logging, exceptions
-    │   ├── db/                            # DeclarativeBase, engine/session factory, readiness checks
-    │   ├── models/                        # Normalized SQLAlchemy ORM models
-    │   ├── schemas/                       # Pydantic request/response & error schemas
-    │   └── services/
-    │       ├── document_storage_service.py  # Streaming validation, SHA-256, atomic writes, recoverable delete
-    │       ├── document_service.py          # Upload orchestration, extraction -> indexing lifecycle, CRUD
-    │       ├── indexing_service.py          # Coordinates chunking, embedding, and atomic pgvector persistence
-    │       ├── extraction/                  # PDF (PyMuPDF), DOCX (python-docx), TXT extractors + factory
-    │       ├── chunking/                    # Managed HuggingFace AutoTokenizer + token-aware chunker
-    │       ├── embedding/                   # BaseEmbeddingProvider + local SentenceTransformerEmbeddingProvider
-    │       ├── retrieval/                   # Scoring, QueryEmbeddingService, RetrievalService (pgvector)
-    │       └── generation/
-    │           ├── base.py                  # Abstract BaseLLMProvider + request/response dataclasses
-    │           ├── gemini_provider.py       # Google Gemini provider (google-genai models.generate_content)
-    │           ├── provider_factory.py      # Managed GeminiProvider registry & lifespan shutdown cleanup
-    │           ├── context_assembler.py     # Deduplication, bounded context size, untrusted-evidence delimiters
-    │           ├── prompt_builder.py        # Strict document-only system & user prompt construction
-    │           ├── citation_validator.py    # Application-side citation verification against DB records
-    │           └── answer_service.py        # Retrieval -> context -> Gemini -> validation pipeline
-    └── tests/
-        ├── unit/                          # Mocked unit tests (Gemini, citation validation, retrieval, docs)
-        └── integration/                   # Live PostgreSQL integration tests + optional real-model smoke tests
+    │   ├── api/routes/             # health, documents, search, answers, conversations
+    │   ├── models/                 # SQLAlchemy models (documents, pages, chunks, embeddings, conversations, messages, citations)
+    │   ├── services/               # extraction, chunking (token + recursive_character), embedding, retrieval, generation, conversations
+    │   └── evaluation/             # Offline chunking evaluation runner, metrics, reporting, CLI
+    ├── evaluation_datasets/
+    │   ├── sample_v1.json          # Synthetic unit/integration test fixture
+    │   └── corpus_v1/              # 59-page NIST SP 800-207 PDF, manifest.json (28 Qs, 39 spans), checksums.sha256
+    └── tests/                      # Backend unit & integration tests
 ```
 
-## Supported File Formats
+## High-Level Request & Data Flow
 
-| Format | Extension | Extractor | Source Locators |
-| --- | --- | --- | --- |
-| PDF | `.pdf` | `PyMuPDF` (`pymupdf`) | 1-based `source_page_number` & `page:<N>` |
-| Word | `.docx` | `python-docx` (`python-docx`) | `section:<S>:paragraphs:<A>-<B>` / `table:<T>` (`source_page_number = null`) |
-| Plain Text | `.txt` | `plain-text` | `lines:<start>-<end>` (`source_page_number = null`) |
+1. **Ingestion (`POST /api/v1/documents/upload`):** Validates file type/size -> saves file to `./storage` -> extracts ordered source units -> splits via configured chunking strategy -> embeds chunks locally with `all-MiniLM-L6-v2` -> stores chunks and `384`-d vectors atomically in PostgreSQL/`pgvector`.
+2. **Retrieval & Grounded Generation (`POST /api/v1/answers` or `POST /api/v1/conversations/{id}/messages`):** Embeds the user's question locally -> queries `pgvector` cosine similarity filtered by `min_similarity` and document scope -> short-circuits with `insufficient_evidence` (zero Gemini calls) if no passages match -> assembles bounded `<source>` context -> calls Google Gemini structured JSON output -> validates every citation against PostgreSQL chunk records -> strips unverified markers -> persists messages & verified citations (in conversation mode) -> returns grounded answer.
 
-## Local Embeddings & PostgreSQL/pgvector Retrieval
+## Setup & Local Docker Startup
 
-- **Embeddings stay local:** Document chunk embeddings and search query embeddings are generated locally using `sentence-transformers/all-MiniLM-L6-v2` (`384`-dimensional normalized vectors). Embeddings are **not** sent to Gemini.
-- **Persistent cache:** Docker Compose mounts the named volume `hf_cache` at `/app/.cache/huggingface` so the local Sentence Transformers model does not re-download on container restarts.
-- **Vector storage & search:** Embeddings are stored in PostgreSQL 16 with `pgvector` (`chunk_embeddings.embedding`), queried via cosine distance (`<=>`), and filtered by `min_similarity` and optional `document_ids`.
+### Prerequisites
+- Docker Desktop (running)
+- A Google Gemini API key from Google AI Studio
+- *(Optional for host test runs)* Python 3.12+/3.13 and Node.js 20+
 
-## Grounded Answer Generation & Google Gemini Integration
-
-### Gemini API Setup
-1. **Create a Gemini API key** in Google AI Studio.
-2. **Configure your root `.env` file** (copied from `.env.example`, never committed to Git):
-   ```dotenv
-   GEMINI_API_KEY=your_actual_gemini_api_key_here
-   GEMINI_MODEL=gemini-3.5-flash-lite
-   GEMINI_TIMEOUT_SECONDS=60.0
-   GEMINI_TEMPERATURE=0.1
-   GEMINI_MAX_TOKENS=768
-   ```
-   - `GEMINI_API_KEY` is stored as a Pydantic `SecretStr` in `Settings`, hashed via SHA-256 for internal provider cache keys, passed to Docker Compose only as a runtime environment variable (never as a build argument), and never logged or returned in API errors.
-   - `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite` and remains configurable via environment variable.
-3. **Python SDK (host virtual environment):** The backend uses the official Google GenAI Python SDK (`google-genai>=1.0.0,<3.0.0`):
-   ```powershell
-   cd D:\doc\backend
-   .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-   ```
-
-### Request Flow (`POST /api/v1/answers`)
-1. **Retrieval:** Calls `RetrievalService.search()` against PostgreSQL/pgvector using local Sentence Transformers embeddings.
-2. **Zero-Result Short-Circuit:** If no indexed passages match above `min_similarity`, Gemini is **not** called and an `insufficient_evidence` response is returned immediately (`provider.llm_called: false`, `citations: []`).
-3. **Bounded Context Assembly:** `ContextAssembler` deduplicates chunks, enforces `ANSWER_MAX_CONTEXT_CHUNKS` and `ANSWER_MAX_CONTEXT_CHARS` without splitting source headers from passage text, and wraps every chunk in explicit `<source ...>...</source>` untrusted-evidence delimiters.
-4. **Grounded Generation:** `GeminiProvider` calls `client.models.generate_content()` statelessly with `response_mime_type="application/json"`, a strict Pydantic `response_schema`, millisecond `HttpOptions(timeout=...)`, and configured `GEMINI_TEMPERATURE` / `GEMINI_MAX_TOKENS`.
-5. **Strict Citation Validation & Abstention:** `CitationValidator` verifies every model-returned citation against the exact retrieved PostgreSQL chunk records:
-   - `chunk_id` and `document_id` must exist in the retrieved context and match each other.
-   - `source_page_number` is required for paginated PDF chunks and must match the stored 1-based page number; any non-null page number on a DOCX/TXT chunk is rejected.
-   - `source_locator` is required whenever present in stored chunk metadata and must match verbatim.
-   - `excerpt` (when supplied) must appear verbatim (whitespace-normalized) inside the cited chunk text.
-   - Unverified inline `[S#]` markers not backed by `validated_citations` are stripped from the returned `answer`.
-   - When `sufficient_evidence` is `false`—or when zero citations pass validation—`status` is set to `"insufficient_evidence"`, `citations` is cleared to `[]`, and all inline `[S#]` markers are removed.
-   - *Note:* Server-side validation guarantees citation identity and metadata integrity against retrieved database chunks; it does not claim formal semantic entailment proof.
-
-### Answer API Examples (`POST /api/v1/answers`)
-
-**Request:**
-```json
-{
-  "question": "What is the refund window for annual subscriptions?",
-  "document_ids": [],
-  "top_k": 5,
-  "min_similarity": 0.2
-}
-```
-
-**Grounded Response (`200 OK`, `status: "answered"`):**
-```json
-{
-  "question": "What is the refund window for annual subscriptions?",
-  "answer": "Customers may request a full refund within 30 calendar days of purchase [S1].",
-  "status": "answered",
-  "citations": [
-    {
-      "source_id": "S1",
-      "chunk_id": "2c8d1f7a-...",
-      "document_id": "9f1e4c2b-...",
-      "filename": "billing_policy.pdf",
-      "chunk_index": 2,
-      "source_page_number": 4,
-      "source_locator": "page:4",
-      "section_title": null,
-      "char_start": 120,
-      "char_end": 192,
-      "similarity": 0.842195,
-      "excerpt": "full refund within 30 calendar days of purchase"
-    }
-  ],
-  "rejected_citations": [],
-  "insufficient_evidence_reason": null,
-  "retrieval": {
-    "top_k": 5,
-    "min_similarity": 0.2,
-    "retrieved_chunks_count": 1,
-    "context_chunks_count": 1,
-    "context_chars": 265,
-    "truncated_chunks_count": 0,
-    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2"
-  },
-  "provider": {
-    "provider": "gemini",
-    "model": "gemini-3.5-flash-lite",
-    "llm_called": true,
-    "prompt_tokens": 310,
-    "completion_tokens": 58,
-    "latency_ms": 640.2
-  }
-}
-```
-
-**Insufficient Evidence Response (`200 OK`, `status: "insufficient_evidence"`):**
-```json
-{
-  "question": "What is the CEO's home address?",
-  "answer": "I could not find any relevant passages in the indexed documents to answer your question.",
-  "status": "insufficient_evidence",
-  "citations": [],
-  "rejected_citations": [],
-  "insufficient_evidence_reason": "No indexed document passages matched the query above the minimum similarity threshold.",
-  "retrieval": {
-    "top_k": 5,
-    "min_similarity": 0.2,
-    "retrieved_chunks_count": 0,
-    "context_chunks_count": 0,
-    "context_chars": 0,
-    "truncated_chunks_count": 0,
-    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2"
-  },
-  "provider": {
-    "provider": "gemini",
-    "model": "gemini-3.5-flash-lite",
-    "llm_called": false,
-    "prompt_tokens": null,
-    "completion_tokens": null,
-    "latency_ms": null
-  }
-}
-```
-
-### API Error Handling (Gemini & Infrastructure)
-- **`429 llm_rate_limited`:** Gemini API rate limit or quota (`429` / `RESOURCE_EXHAUSTED`) exceeded; retry later or review quota in Google AI Studio.
-- **`503 llm_authentication_error`:** Gemini API authentication or permission error (`401`/`403`); verify `GEMINI_API_KEY` in `.env` without exposing the key in logs.
-- **`503 llm_model_not_found`:** Configured `GEMINI_MODEL` is unavailable (`404` / `NOT_FOUND`); verify the model identifier in `.env`.
-- **`503 llm_provider_unavailable`:** Network failure, timeout (`GEMINI_TIMEOUT_SECONDS`), or upstream `503`/`504` from Gemini.
-- **`502 llm_generation_error`:** Gemini returned empty output, malformed JSON, or an invalid payload structure.
-- **`503 database_unavailable`:** PostgreSQL connectivity or query failure.
-
-### Environment Variables
-
-| Variable | Default | Description |
-| --- | --- | --- |
-| `POSTGRES_PORT` | `5432` (host `.env`: `5434`) | Host port mapped to PostgreSQL 16 (`db:5432`) |
-| `BACKEND_PORT` | `8000` (host `.env`: `8003`) | Host port mapped to FastAPI (`backend:8000`) |
-| `CHUNK_SIZE_TOKENS` | `800` | Maximum tokens per chunk (`1..8192`) |
-| `CHUNK_OVERLAP_TOKENS` | `120` | Overlapping tokens between consecutive chunks (`< CHUNK_SIZE_TOKENS`) |
-| `EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2` | Local Sentence Transformers model name |
-| `EMBEDDING_DIMENSION` | `384` | Expected vector dimension matching `chunk_embeddings.embedding` |
-| `RETRIEVAL_TOP_K` | `5` | Default number of ranked chunks returned (`<= RETRIEVAL_MAX_TOP_K`) |
-| `RETRIEVAL_MAX_TOP_K` | `20` | Maximum allowed `top_k` per request |
-| `RETRIEVAL_MIN_SCORE` | `0.2` | Default minimum cosine similarity threshold (`0.0..1.0`) |
-| `RETRIEVAL_MAX_QUERY_LENGTH` | `2000` | Maximum allowed search query length in characters |
-| `RETRIEVAL_MAX_DOCUMENT_IDS` | `50` | Maximum number of `document_ids` per scoped request |
-| `RETRIEVAL_NEIGHBOR_WINDOW` | `1` | Adjacent chunk window (`±N`) when `include_neighbors=true` |
-| `GEMINI_API_KEY` | *(unset)* | Google Gemini API key (keep in root `.env` only; never commit) |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Configured Google Gemini model ID |
-| `GEMINI_TIMEOUT_SECONDS` | `60.0` | Timeout in seconds for Gemini API requests |
-| `GEMINI_TEMPERATURE` | `0.1` | Generation temperature (`0.0..2.0`, low for factual grounding) |
-| `GEMINI_MAX_TOKENS` | `768` | Maximum generated output tokens (`max_output_tokens`) |
-| `ANSWER_MAX_QUESTION_LENGTH` | `2000` | Maximum question length accepted by `POST /api/v1/answers` |
-| `ANSWER_MAX_CONTEXT_CHARS` | `12000` | Maximum total context characters sent to Gemini |
-| `ANSWER_MAX_CONTEXT_CHUNKS` | `8` | Maximum deduplicated chunks included in generation context |
-
-## API Endpoints Summary
-
-- `GET /health/live` — Liveness probe.
-- `GET /health/ready` — Readiness probe (verifies PostgreSQL + pgvector).
-- `POST /api/v1/documents/upload` — Upload, validate, store, extract, chunk, embed, and persist a document.
-- `GET /api/v1/documents` — Paginated document listing.
-- `GET /api/v1/documents/{id}` — Document metadata and ordered extracted content units.
-- `GET /api/v1/documents/{id}/status` — Processing and indexing status.
-- `POST /api/v1/documents/{id}/reindex` — Idempotently re-chunk and re-embed an existing document.
-- `DELETE /api/v1/documents/{id}` — Recoverable deletion removing stored file and cascading PostgreSQL records.
-- `POST /api/v1/search` — Semantic similarity search returning ranked passages with source metadata.
-- `POST /api/v1/answers` — Grounded answer generation with Google Gemini and application-side citation validation.
-
-## Current Limitations
-
-- **External API dependency for generation:** Answer generation requires outbound HTTPS access to the Google Gemini API and a valid `GEMINI_API_KEY`.
-- **No conversation persistence yet:** `POST /api/v1/answers` is single-turn stateless Q&A (conversation history and chat sessions are deferred to Phase 6).
-- **Dense vector retrieval only:** Hybrid lexical/BM25 search and reranking are not yet implemented.
-- **No OCR or streaming:** Scanned/image-only PDFs remain unindexed (`chunk_count = 0`), and answers return as a single JSON payload (no SSE/WebSocket streaming).
-
-## Quick Start & Running Tests
+### 1. Environment Configuration
+Copy `.env.example` to `.env` in the repository root (never commit `.env`):
 
 ```powershell
-# Start / rebuild backend without touching existing PostgreSQL volumes or ./storage
 cd D:\doc
-docker compose up -d --build backend
-docker compose ps
-
-# Health & readiness probes (host BACKEND_PORT=8003 in .env)
-curl.exe -s localhost:8003/health/live
-curl.exe -s localhost:8003/health/ready
-
-# Verify Alembic schema head (expected: 0004_nullable_chunk_page_range)
-docker compose exec backend alembic current
-docker compose exec backend alembic check
-
-# Run Ruff lint + mocked unit tests and PostgreSQL integration tests (no live Gemini API calls)
-cd D:\doc\backend
-.\.venv\Scripts\python.exe -m ruff check .
-.\.venv\Scripts\python.exe -m pytest -v
-
-# Run live Google Gemini API smoke tests (uses GEMINI_API_KEY from root .env)
-$env:RUN_REAL_GEMINI_TESTS = "1"
-.\.venv\Scripts\python.exe -m pytest tests/integration/test_real_gemini_smoke.py -v
-
-# Run local Sentence Transformers embedding smoke test
-$env:RUN_REAL_EMBEDDING_TESTS = "1"
-.\.venv\Scripts\python.exe -m pytest tests/integration/test_real_embedding_smoke.py -v
+Copy-Item .env.example .env
 ```
+
+Set `GEMINI_API_KEY` in `.env` and review the default host ports:
+- `POSTGRES_PORT=5434` (PostgreSQL 16 + pgvector)
+- `BACKEND_PORT=8003` (FastAPI backend)
+- `FRONTEND_PORT=5173` (React frontend, configured with `VITE_API_BASE_URL=http://localhost:8003`)
+
+Key chunking and generation settings:
+- `CHUNKING_STRATEGY=token` (`token` or `recursive_character`)
+- `CHUNK_SIZE_TOKENS=800`, `CHUNK_OVERLAP_TOKENS=120`
+- `RECURSIVE_CHUNK_SIZE_CHARS=1000`, `RECURSIVE_CHUNK_OVERLAP_CHARS=150`
+- `EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2` (`EMBEDDING_DIMENSION=384`)
+- `GEMINI_MODEL=gemini-3.5-flash-lite`, `GEMINI_TEMPERATURE=0.1`, `GEMINI_MAX_TOKENS=768`
+
+### 2. Start Services with Docker Compose
+
+```powershell
+cd D:\doc
+docker compose up -d --build
+docker compose ps
+```
+
+Verify liveness, readiness, and frontend availability (or run `.\scripts\demo_preflight.ps1`):
+
+```powershell
+curl.exe -s http://localhost:8003/health/live
+curl.exe -s http://localhost:8003/health/ready
+```
+
+### 3. Application & API Documentation Locations
+- **Frontend UI:** `http://localhost:5173` (`/`, `/documents`, `/documents/:id`, `/ask`, `/conversations`)
+- **Swagger / OpenAPI UI:** `http://localhost:8003/docs`
+- **OpenAPI JSON:** `http://localhost:8003/openapi.json`
+
+Core API endpoints:
+- `GET /health/live`, `GET /health/ready`
+- `POST /api/v1/documents/upload`, `GET /api/v1/documents`, `GET /api/v1/documents/{id}`, `GET /api/v1/documents/{id}/status`, `POST /api/v1/documents/{id}/reindex`, `DELETE /api/v1/documents/{id}`
+- `POST /api/v1/search`
+- `POST /api/v1/answers`
+- `POST /api/v1/conversations`, `GET /api/v1/conversations`, `GET /api/v1/conversations/{id}`, `PATCH /api/v1/conversations/{id}`, `DELETE /api/v1/conversations/{id}`, `POST /api/v1/conversations/{id}/documents`, `DELETE /api/v1/conversations/{id}/documents/{document_id}`, `GET /api/v1/conversations/{id}/messages`, `POST /api/v1/conversations/{id}/messages`
+
+## Chunking Strategies & Empirical Evaluation Findings
+
+The backend implements two selectable chunking strategies:
+- **`token`** (production default): Splits extracted units using the `all-MiniLM-L6-v2` HuggingFace tokenizer (`800` tokens, `120` overlap).
+- **`recursive_character`**: Recursively splits on structural boundaries (`\n\n`, `\n`, `. `, `! `, `? `, `; `, `, `, ` `) up to `1,000` characters (`150` overlap).
+
+Both strategies were evaluated offline inside the Linux Docker backend container on `NIST SP 800-207: Zero Trust Architecture` (`59` PDF pages, `28` manually verified questions, `39` verbatim evidence spans, `sentence-transformers/all-MiniLM-L6-v2`, `top_k=5`, `min_similarity=0.2`, `warmup=2`, `repetitions=5`):
+
+| Experiment & Strategy | Parameters | Chunks | Avg Tokens | Precision@5 | Recall@5 | MRR | p50 Latency (ms) | Valid Locators |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Exp 1 — `token` (default) | `800 / 120` tokens | `65` | `551.38` | `0.1429` | `0.6250` | `0.4625` | `5.3307` | `100.00%` |
+| Exp 1 — `recursive_character` (default) | `1000 / 150` chars | `205` | `124.09` | `0.2143` | `0.6845` | `0.5310` | `14.1655` | `100.00%` |
+| Exp 2 — `token` (controlled) | `160 / 24` tokens | `286` | `135.93` | `0.1786` | `0.5774` | `0.4994` | `20.9953` | `100.00%` |
+| Exp 2 — `recursive_character` (controlled) | `1000 / 150` chars | `205` | `124.09` | `0.2143` | `0.6845` | `0.5310` | `9.1004` | `100.00%` |
+
+`recursive_character` scored higher on the measured retrieval metrics in both experiments on this corpus, including after reducing the granularity confound in Experiment 2. These figures reflect **retrieval-only** performance on one 59-page technical PDF with 28 questions and one embedding model (`all-MiniLM-L6-v2`); they do not establish universal superiority or measure Gemini answer quality.
+
+## Testing Instructions
+
+### Backend
+```powershell
+cd D:\doc\backend
+.\.venv\Scripts\ruff.exe check app tests
+.\.venv\Scripts\pytest.exe tests/unit tests/integration/test_evaluation_runner.py -q
+# Full suite (requires running PostgreSQL test database):
+.\.venv\Scripts\pytest.exe -v
+```
+
+### Frontend
+```powershell
+cd D:\doc\frontend
+npm run test
+npm run typecheck
+npm run lint
+npm run build
+```
+
+## Known Limitations
+
+- **External generation API:** Answer generation requires outbound HTTPS access and a valid `GEMINI_API_KEY`.
+- **No authentication or RBAC:** Designed as a single-tenant local/portfolio application without user accounts, authorization, or multi-tenant isolation.
+- **Dense vector retrieval only:** Uses `pgvector` cosine similarity without hybrid BM25 lexical search or cross-encoder reranking.
+- **No OCR or response streaming:** Scanned image-only PDFs are not OCR-processed, and answers return as standard JSON responses rather than streamed tokens.
+- **Citation validation scope:** Server-side validation verifies chunk identity, source locators, and verbatim excerpt presence against PostgreSQL records; it does not perform formal semantic entailment verification.
+
+## Documentation Links
+
+- [Chunking Evaluation Framework & Empirical Results](docs/CHUNKING_EVALUATION.md)
+- [NIST SP 800-207 Evaluation Corpus Documentation](docs/EVALUATION_CORPUS.md)
+- [Live Demo Script & Recording Plan](docs/DEMO_SCRIPT.md)
+- [Demo Preflight Checklist](docs/DEMO_CHECKLIST.md)

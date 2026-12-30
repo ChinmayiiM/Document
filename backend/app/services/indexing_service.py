@@ -4,6 +4,7 @@ import logging
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
@@ -17,7 +18,8 @@ from app.core.exceptions import (
     NotFoundError,
 )
 from app.models.document import ChunkEmbedding, Document, DocumentChunk, DocumentPage
-from app.services.chunking.chunking_service import ChunkingService, GeneratedChunk
+from app.services.chunking.base import BaseChunkingStrategy, GeneratedChunk
+from app.services.chunking.factory import get_chunking_strategy
 from app.services.embedding.base import BaseEmbeddingProvider
 from app.services.embedding.embedding_factory import get_embedding_provider
 
@@ -35,10 +37,11 @@ class IndexingResult:
     embedding_dimension: int
     status: str  # "indexed" | "skipped_no_text"
     indexed_at: datetime
+    chunking_strategy: str = "token"
 
 
 class DocumentIndexingService:
-    """Coordinate token-aware chunking, local embedding generation, and pgvector persistence.
+    """Coordinate configurable chunking, local embedding generation, and pgvector persistence.
 
     Replacement Safety & Idempotency:
     - All replacement chunks and validated embeddings are computed in memory FIRST.
@@ -52,12 +55,42 @@ class DocumentIndexingService:
         self,
         settings: Settings,
         *,
-        chunking_service: ChunkingService | None = None,
+        chunking_service: BaseChunkingStrategy | None = None,
         embedding_provider: BaseEmbeddingProvider | None = None,
     ) -> None:
         self.settings = settings
-        self.chunking_service = chunking_service or ChunkingService.from_settings(settings)
+        self.chunking_service = chunking_service or get_chunking_strategy(settings)
         self.embedding_provider = embedding_provider or get_embedding_provider(settings)
+
+    def _build_indexing_metadata(
+        self,
+        *,
+        status: str,
+        chunk_count: int,
+        embedding_count: int,
+        indexed_at: datetime,
+    ) -> dict[str, Any]:
+        """Build JSON-serializable indexing metadata recording exact strategy & config."""
+        config = dict(self.chunking_service.strategy_config)
+        meta: dict[str, Any] = {
+            "status": status,
+            "chunk_count": chunk_count,
+            "embedding_count": embedding_count,
+            "embedding_model": self.embedding_provider.model_name,
+            "embedding_dimension": self.embedding_provider.expected_dimension,
+            "chunking_strategy": self.chunking_service.strategy_name,
+            "chunking_config": config,
+            "indexed_at": indexed_at.isoformat(),
+        }
+        if "chunk_size_tokens" in config:
+            meta["chunk_size_tokens"] = config["chunk_size_tokens"]
+        if "chunk_overlap_tokens" in config:
+            meta["chunk_overlap_tokens"] = config["chunk_overlap_tokens"]
+        if "chunk_size_chars" in config:
+            meta["chunk_size_chars"] = config["chunk_size_chars"]
+        if "chunk_overlap_chars" in config:
+            meta["chunk_overlap_chars"] = config["chunk_overlap_chars"]
+        return meta
 
     def _record_indexing_failure(
         self,
@@ -77,6 +110,7 @@ class DocumentIndexingService:
                 "error_message": reason[:500],
                 "embedding_model": self.embedding_provider.model_name,
                 "embedding_dimension": self.embedding_provider.expected_dimension,
+                "chunking_strategy": self.chunking_service.strategy_name,
                 "attempted_at": datetime.now(UTC).isoformat(),
             }
             doc.metadata_json = meta
@@ -103,7 +137,7 @@ class DocumentIndexingService:
 
         ordered_pages: list[DocumentPage] = sorted(doc.pages, key=lambda p: p.page_number)
 
-        # Phase 1: Deterministic token-aware chunking in memory.
+        # Phase 1: Deterministic chunking in memory using the active strategy.
         try:
             generated_chunks: list[GeneratedChunk] = self.chunking_service.chunk_document_pages(
                 ordered_pages
@@ -124,16 +158,12 @@ class DocumentIndexingService:
                 db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == doc.id))
                 doc.chunk_count = 0
                 meta = dict(doc.metadata_json or {})
-                meta["indexing"] = {
-                    "status": "skipped_no_text",
-                    "chunk_count": 0,
-                    "embedding_count": 0,
-                    "embedding_model": self.embedding_provider.model_name,
-                    "embedding_dimension": self.embedding_provider.expected_dimension,
-                    "chunk_size_tokens": self.chunking_service.chunk_size_tokens,
-                    "chunk_overlap_tokens": self.chunking_service.chunk_overlap_tokens,
-                    "indexed_at": now.isoformat(),
-                }
+                meta["indexing"] = self._build_indexing_metadata(
+                    status="skipped_no_text",
+                    chunk_count=0,
+                    embedding_count=0,
+                    indexed_at=now,
+                )
                 doc.metadata_json = meta
                 db.commit()
                 db.refresh(doc)
@@ -146,6 +176,7 @@ class DocumentIndexingService:
                     embedding_dimension=self.embedding_provider.expected_dimension,
                     status="skipped_no_text",
                     indexed_at=now,
+                    chunking_strategy=self.chunking_service.strategy_name,
                 )
             except SQLAlchemyError as exc:
                 db.rollback()
@@ -182,7 +213,11 @@ class DocumentIndexingService:
                     token_count=chunk.token_count,
                     char_start=chunk.char_start,
                     char_end=chunk.char_end,
-                    metadata_json=dict(chunk.metadata),
+                    metadata_json={
+                        **dict(chunk.metadata),
+                        "chunking_strategy": chunk.strategy_name,
+                        "chunking_config": dict(self.chunking_service.strategy_config),
+                    },
                 )
                 for chunk in generated_chunks
             ]
@@ -202,24 +237,21 @@ class DocumentIndexingService:
 
             doc.chunk_count = len(chunk_rows)
             meta = dict(doc.metadata_json or {})
-            meta["indexing"] = {
-                "status": "indexed",
-                "chunk_count": len(chunk_rows),
-                "embedding_count": len(embedding_rows),
-                "embedding_model": self.embedding_provider.model_name,
-                "embedding_dimension": self.embedding_provider.expected_dimension,
-                "chunk_size_tokens": self.chunking_service.chunk_size_tokens,
-                "chunk_overlap_tokens": self.chunking_service.chunk_overlap_tokens,
-                "indexed_at": now.isoformat(),
-            }
+            meta["indexing"] = self._build_indexing_metadata(
+                status="indexed",
+                chunk_count=len(chunk_rows),
+                embedding_count=len(embedding_rows),
+                indexed_at=now,
+            )
             doc.metadata_json = meta
 
             db.commit()
             db.refresh(doc)
 
             logger.info(
-                "Indexed document %s (chunks=%d, embeddings=%d, model=%s, dim=%d).",
+                "Indexed document %s (strategy=%s, chunks=%d, embeddings=%d, model=%s, dim=%d).",
                 doc.id,
+                self.chunking_service.strategy_name,
                 len(chunk_rows),
                 len(embedding_rows),
                 self.embedding_provider.model_name,
@@ -234,6 +266,7 @@ class DocumentIndexingService:
                 embedding_dimension=self.embedding_provider.expected_dimension,
                 status="indexed",
                 indexed_at=now,
+                chunking_strategy=self.chunking_service.strategy_name,
             )
         except SQLAlchemyError as exc:
             db.rollback()

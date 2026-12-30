@@ -307,3 +307,96 @@ def test_db_persistence_failure_rolls_back_and_preserves_prior_chunks(
     assert refreshed_doc is not None
     assert refreshed_doc.chunk_count == 1
     assert refreshed_doc.metadata_json["indexing"]["status"] == "failed"
+
+
+def test_indexing_supports_recursive_character_and_avoids_mixing_strategies(
+    pg_session: Session,
+) -> None:
+    """Both strategies index end-to-end with 384-d embeddings and never mix chunks."""
+    from app.services.chunking.factory import get_chunking_strategy
+
+    provider = DeterministicMockEmbeddingProvider(expected_dimension=384)
+    doc = _create_sample_document_with_pages(
+        pg_session,
+        ext=".pdf",
+        pages_spec=[
+            (
+                1,
+                1,
+                "page:1",
+                "Intro",
+                "Paragraph one explains grounded citations in healthcare analytics.\n\n"
+                "Paragraph two describes strict validation rules for retrieved chunks.",
+            ),
+            (
+                2,
+                2,
+                "page:2",
+                "Details",
+                "Second page keeps its own page boundary and source locator intact.",
+            ),
+        ],
+    )
+
+    # First run with recursive_character strategy
+    rec_settings = Settings(
+        _env_file=None,
+        chunking_strategy="recursive_character",
+        recursive_chunk_size_chars=80,
+        recursive_chunk_overlap_chars=15,
+    )
+    rec_indexer = DocumentIndexingService(
+        settings=rec_settings,
+        chunking_service=get_chunking_strategy(rec_settings),
+        embedding_provider=provider,
+    )
+    rec_result = rec_indexer.index_document(pg_session, doc.id)
+
+    assert rec_result.status == "indexed"
+    assert rec_result.chunking_strategy == "recursive_character"
+    assert rec_result.chunk_count >= 3
+    assert rec_result.embedding_count == rec_result.chunk_count
+
+    rec_chunks = (
+        pg_session.query(DocumentChunk)
+        .filter(DocumentChunk.document_id == doc.id)
+        .order_by(DocumentChunk.chunk_index)
+        .all()
+    )
+    assert all(c.metadata_json["chunking_strategy"] == "recursive_character" for c in rec_chunks)
+    assert all(c.metadata_json["chunking_config"]["chunk_size_chars"] == 80 for c in rec_chunks)
+    assert rec_chunks[0].source_page_number == 1
+    assert rec_chunks[0].source_locator == "page:1"
+    assert rec_chunks[-1].source_page_number == 2
+    assert rec_chunks[-1].source_locator == "page:2"
+
+    # Re-index with token strategy: must atomically replace ALL chunks (zero mixed strategies)
+    tok_settings = Settings(
+        _env_file=None,
+        chunking_strategy="token",
+        chunk_size_tokens=20,
+        chunk_overlap_tokens=4,
+    )
+    tok_indexer = DocumentIndexingService(
+        settings=tok_settings,
+        chunking_service=get_chunking_strategy(
+            tok_settings,
+            tokenizer=DeterministicWordTokenizer(),
+        ),
+        embedding_provider=provider,
+    )
+    tok_result = tok_indexer.index_document(pg_session, doc.id)
+    assert tok_result.chunking_strategy == "token"
+
+    tok_chunks = (
+        pg_session.query(DocumentChunk)
+        .filter(DocumentChunk.document_id == doc.id)
+        .order_by(DocumentChunk.chunk_index)
+        .all()
+    )
+    assert len(tok_chunks) == tok_result.chunk_count
+    assert all(c.metadata_json["chunking_strategy"] == "token" for c in tok_chunks)
+    refreshed_doc = pg_session.get(Document, doc.id)
+    assert refreshed_doc is not None
+    assert refreshed_doc.metadata_json["indexing"]["chunking_strategy"] == "token"
+    assert refreshed_doc.metadata_json["indexing"]["chunk_size_tokens"] == 20

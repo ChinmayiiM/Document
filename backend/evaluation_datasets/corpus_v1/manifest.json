@@ -1,0 +1,631 @@
+{
+  "dataset_name": "nist_sp_800_207_corpus_v1",
+  "dataset_version": "1.0.0",
+  "description": "Representative 59-page public-domain document corpus (NIST Special Publication 800-207: Zero Trust Architecture, August 2020; 50 numbered substantive pages 1-50 corresponding to PDF pages 10-59) paired with 28 manually verified ground-truth questions and exact verbatim evidence spans for reproducible chunking-strategy evaluation.",
+  "is_sample_dataset": false,
+  "documents": [
+    {
+      "doc_id": "nist-sp-800-207",
+      "filename": "NIST.SP.800-207.pdf",
+      "file_extension": ".pdf",
+      "title": "Zero Trust Architecture (NIST Special Publication 800-207)",
+      "path": "documents/NIST.SP.800-207.pdf"
+    }
+  ],
+  "questions": [
+    {
+      "question_id": "q01",
+      "category": "definition",
+      "query": "How does NIST SP 800-207 define zero trust (ZT) and zero trust architecture (ZTA)?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q01-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 13,
+          "source_locator": "page:13",
+          "section_title": "2 Zero Trust Basics",
+          "char_start": 1581,
+          "char_end": 2008,
+          "text": "Zero trust (ZT) provides a collection of concepts and ideas designed to minimize\nuncertainty in enforcing accurate, least privilege per-request access decisions in\ninformation systems and services in the face of a network viewed as compromised. Zero\ntrust architecture (ZTA) is an enterprise’s cybersecurity plan that utilizes zero trust\nconcepts and encompasses component relationships, workflow planning, and access\npolicies."
+        }
+      ],
+      "notes": "Operative definitions of ZT and ZTA (printed p.4, PDF p.13)."
+    },
+    {
+      "question_id": "q02",
+      "category": "direct_fact",
+      "query": "Why are Trusted Internet Connections (TIC) and perimeter firewalls insufficient on their own?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q02-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 13,
+          "source_locator": "page:13",
+          "section_title": "2 Zero Trust Basics",
+          "char_start": 1108,
+          "char_end": 1499,
+          "text": "The Trusted Internet Connections (TIC) and agency perimeter firewalls provide strong internet\ngateways. This helps block attackers from the internet, but the TICs and perimeter firewalls are\nless useful for detecting and blocking attacks from inside the network and cannot protect subjects\noutside of the enterprise perimeter (e.g., remote workers, cloud-based services, edge devices,\netc.)."
+        }
+      ],
+      "notes": "Limitations of perimeter-only defenses (printed p.4, PDF p.13)."
+    },
+    {
+      "question_id": "q03",
+      "category": "direct_fact",
+      "query": "Under the zero trust tenets, what counts as a resource and how does network location affect trust?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q03-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 15,
+          "source_locator": "page:15",
+          "section_title": "2.1 Tenets of Zero Trust",
+          "char_start": 908,
+          "char_end": 976,
+          "text": "1. All data sources and computing services are considered resources."
+        },
+        {
+          "evidence_id": "q03-e2",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 15,
+          "source_locator": "page:15",
+          "section_title": "2.1 Tenets of Zero Trust",
+          "char_start": 1344,
+          "char_end": 1695,
+          "text": "2. All communication is secured regardless of network location. Network location alone\ndoes not imply trust. Access requests from assets located on enterprise-owned network\ninfrastructure (e.g., inside a legacy network perimeter) must meet the same security\nrequirements as access requests and communication from any other nonenterprise-owned\nnetwork."
+        }
+      ],
+      "notes": "Multi-span tenet question covering tenets 1 and 2 (printed p.6, PDF p.15)."
+    },
+    {
+      "question_id": "q04",
+      "category": "procedure",
+      "query": "What role does a continuous diagnostics and mitigation (CDM) system play in monitoring enterprise assets?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q04-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 16,
+          "source_locator": "page:16",
+          "section_title": "2.1 Tenets of Zero Trust",
+          "char_start": 720,
+          "char_end": 924,
+          "text": "An enterprise\nimplementing a ZTA should establish a continuous diagnostics and mitigation (CDM) or\nsimilar system to monitor the state of devices and applications and should apply\npatches/fixes as needed."
+        },
+        {
+          "evidence_id": "q04-e2",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 19,
+          "source_locator": "page:19",
+          "section_title": "3 Logical Components of Zero Trust Architecture",
+          "char_start": 1420,
+          "char_end": 1760,
+          "text": "An enterprise CDM system provides the policy engine with the information\nabout the asset making an access request, such as whether it is running the appropriate\npatched operating system (OS), the integrity of enterprise-approved software components\nor presence of non-approved components and whether the asset has any known\nvulnerabilities."
+        }
+      ],
+      "notes": "Cross-page evidence connecting Tenet 5 (PDF p.16) and Section 3 CDM description (PDF p.19)."
+    },
+    {
+      "question_id": "q05",
+      "category": "direct_fact",
+      "query": "Why must authentication and authorization be dynamic and continual throughout a session?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q05-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 16,
+          "source_locator": "page:16",
+          "section_title": "2.1 Tenets of Zero Trust",
+          "char_start": 1515,
+          "char_end": 1772,
+          "text": "6. All resource authentication and authorization are dynamic and strictly enforced\nbefore access is allowed. This is a constant cycle of obtaining access, scanning and\nassessing threats, adapting, and continually reevaluating trust in ongoing communication."
+        }
+      ],
+      "notes": "Tenet 6 dynamic auth cycle (printed p.7, PDF p.16)."
+    },
+    {
+      "question_id": "q06",
+      "category": "direct_fact",
+      "query": "How should remote enterprise assets treat their local nonenterprise network connection?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q06-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 17,
+          "source_locator": "page:17",
+          "section_title": "2.2 A Zero Trust View of a Network",
+          "char_start": 2289,
+          "char_end": 2556,
+          "text": "5. Remote enterprise subjects and assets cannot fully trust their local network\nconnection. Remote subjects should assume that the local (i.e., nonenterprise-owned)\nnetwork is hostile. Assets should assume that all traffic is being monitored and potentially\nmodified."
+        }
+      ],
+      "notes": "Network assumption 5 (printed p.8, PDF p.17)."
+    },
+    {
+      "question_id": "q07",
+      "category": "comparison",
+      "query": "What is the difference between the policy engine (PE), policy administrator (PA), and policy enforcement point (PEP)?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q07-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 18,
+          "source_locator": "page:18",
+          "section_title": "3 Logical Components of Zero Trust Architecture",
+          "char_start": 936,
+          "char_end": 1064,
+          "text": "• Policy engine (PE): This component is responsible for the ultimate decision to grant\naccess to a resource for a given subject."
+        },
+        {
+          "evidence_id": "q07-e2",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 18,
+          "source_locator": "page:18",
+          "section_title": "3 Logical Components of Zero Trust Architecture",
+          "char_start": 1497,
+          "char_end": 1682,
+          "text": "• Policy administrator (PA): This component is responsible for establishing and/or\nshutting down the communication path between a subject and a resource (via commands\nto relevant PEPs)."
+        },
+        {
+          "evidence_id": "q07-e3",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 19,
+          "source_locator": "page:19",
+          "section_title": "3 Logical Components of Zero Trust Architecture",
+          "char_start": 281,
+          "char_end": 452,
+          "text": "• Policy enforcement point (PEP): This system is responsible for enabling, monitoring,\nand eventually terminating connections between a subject and an enterprise resource."
+        }
+      ],
+      "notes": "Cross-page 3-span distinction of core ZTA logical components (PDF p.18 and p.19)."
+    },
+    {
+      "question_id": "q08",
+      "category": "direct_fact",
+      "query": "What data does the enterprise public key infrastructure (PKI) and SIEM provide to support ZTA?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q08-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 20,
+          "source_locator": "page:20",
+          "section_title": "3 Logical Components of Zero Trust Architecture",
+          "char_start": 136,
+          "char_end": 324,
+          "text": "• Enterprise public key infrastructure (PKI): This system is responsible for generating\nand logging certificates issued by the enterprise to resources, subjects, services and\napplications."
+        },
+        {
+          "evidence_id": "q08-e2",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 20,
+          "source_locator": "page:20",
+          "section_title": "3 Logical Components of Zero Trust Architecture",
+          "char_start": 1162,
+          "char_end": 1382,
+          "text": "• Security information and event management (SIEM) system: This collects security-\ncentric information for later analysis. This data is then used to refine policies and warn of\npossible attacks against enterprise assets."
+        }
+      ],
+      "notes": "Same-page two-span supporting data source question (PDF p.20)."
+    },
+    {
+      "question_id": "q09",
+      "category": "definition",
+      "query": "What are the three variations of zero trust architecture approaches identified by NIST?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q09-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 20,
+          "source_locator": "page:20",
+          "section_title": "3.1 Variations of Zero Trust Architecture Approaches",
+          "char_start": 1818,
+          "char_end": 1938,
+          "text": "The approaches include enhanced identity governance–driven, logical micro-\nsegmentation, and network-based segmentation."
+        }
+      ],
+      "notes": "Three core ZTA approaches (printed p.11, PDF p.20)."
+    },
+    {
+      "question_id": "q10",
+      "category": "comparison",
+      "query": "What is a downside of using the enhanced identity governance approach with an open network model?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q10-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 21,
+          "source_locator": "page:21",
+          "section_title": "3.1.1 ZTA Using Enhanced Identity Governance",
+          "char_start": 717,
+          "char_end": 941,
+          "text": "There is a downside in granting basic network connectivity as\nmalicious actors could still attempt network reconnaissance and/or use the network to launch\ndenial of service attacks either internally or against a third party."
+        }
+      ],
+      "notes": "Trade-off of enhanced identity governance (printed p.12, PDF p.21)."
+    },
+    {
+      "question_id": "q11",
+      "category": "direct_fact",
+      "query": "How does micro-segmentation use gateway devices to protect enterprise resources?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q11-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 21,
+          "source_locator": "page:21",
+          "section_title": "3.1.2 ZTA Using Micro-Segmentation",
+          "char_start": 1786,
+          "char_end": 2039,
+          "text": "In this\napproach, the enterprise places infrastructure devices such as intelligent switches (or routers) or\nnext generation firewalls (NGFWs) or special purpose gateway devices to act as PEPs protecting\neach resource or small group of related resources."
+        }
+      ],
+      "notes": "Micro-segmentation gateway placement (printed p.12, PDF p.21)."
+    },
+    {
+      "question_id": "q12",
+      "category": "definition",
+      "query": "How does the policy administrator behave in a software defined perimeter (SDP) approach?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q12-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 22,
+          "source_locator": "page:22",
+          "section_title": "3.1.3 ZTA Using Network Infrastructure and Software Defined Perimeters",
+          "char_start": 368,
+          "char_end": 504,
+          "text": "In this approach, the PA acts as the\nnetwork controller that sets up and reconfigures the network based on the decisions made by the\nPE."
+        }
+      ],
+      "notes": "PA as network controller in SDP (printed p.13, PDF p.22)."
+    },
+    {
+      "question_id": "q13",
+      "category": "comparison",
+      "query": "When is the device agent/gateway model preferred over BYOD-friendly deployments?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q13-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 23,
+          "source_locator": "page:23",
+          "section_title": "3.2.1 Device Agent/Gateway-Based Deployment",
+          "char_start": 1594,
+          "char_end": 1775,
+          "text": "This model is also appropriate\nfor enterprises that do not want a BYOD policy in place. Access is possible only via the device\nagent, which can be placed on enterprise-owned assets."
+        }
+      ],
+      "notes": "Device agent/gateway model BYOD suitability (printed p.14, PDF p.23)."
+    },
+    {
+      "question_id": "q14",
+      "category": "definition",
+      "query": "When is an enclave-based ZTA deployment model useful?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q14-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 23,
+          "source_locator": "page:23",
+          "section_title": "3.2.2 Enclave-Based Deployment",
+          "char_start": 2095,
+          "char_end": 2349,
+          "text": "Usually, these resources serve a single business function or may not be able to communicate\ndirectly to a gateway (e.g., legacy database system that does not have an application\nprogramming interface [API] that can be used to communicate with a gateway)."
+        }
+      ],
+      "notes": "Enclave-based model use case for legacy/single-function systems (printed p.14, PDF p.23)."
+    },
+    {
+      "question_id": "q15",
+      "category": "comparison",
+      "query": "What is the primary benefit and main limitation of the resource portal deployment model?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q15-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 25,
+          "source_locator": "page:25",
+          "section_title": "3.2.3 Resource Portal-Based Deployment",
+          "char_start": 169,
+          "char_end": 401,
+          "text": "The primary benefit of this model over the others is that a software component does not need to\nbe installed on all client devices. This model is also more flexible for BYOD policies and inter-\norganizational collaboration projects."
+        },
+        {
+          "evidence_id": "q15-e2",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 25,
+          "source_locator": "page:25",
+          "section_title": "3.2.3 Resource Portal-Based Deployment",
+          "char_start": 589,
+          "char_end": 800,
+          "text": "This model can only scan and analyze assets and devices once\nthey connect to the PEP portal and may not be able to continuously monitor them for malware,\nunpatched vulnerabilities, and appropriate configuration."
+        }
+      ],
+      "notes": "Resource portal trade-offs (printed p.16, PDF p.25)."
+    },
+    {
+      "question_id": "q16",
+      "category": "definition",
+      "query": "What is the goal of device application sandboxing in a zero trust architecture?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q16-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 25,
+          "source_locator": "page:25",
+          "section_title": "3.2.4 Device Application Sandboxing",
+          "char_start": 1627,
+          "char_end": 1873,
+          "text": "These compartments could be virtual machines,\ncontainers, or some other implementation, but the goal is the same: to protect the application or\ninstances of applications from a possibly compromised host or other applications running on the\nasset."
+        }
+      ],
+      "notes": "Application sandboxing goal (printed p.16, PDF p.25)."
+    },
+    {
+      "question_id": "q17",
+      "category": "definition",
+      "query": "Which trust algorithm input is most likely controlled by an external service rather than the enterprise?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q17-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 28,
+          "source_locator": "page:28",
+          "section_title": "3.3 Trust Algorithm",
+          "char_start": 1183,
+          "char_end": 1415,
+          "text": "These feeds can be external services or internal\nscans and discoveries and can include attack signatures and mitigations. This is the only\ncomponent that will most likely be under the control of a service rather than the\nenterprise."
+        }
+      ],
+      "notes": "Threat intelligence feed control (printed p.19, PDF p.28)."
+    },
+    {
+      "question_id": "q18",
+      "category": "comparison",
+      "query": "How does a criteria-based trust algorithm differ from a score-based trust algorithm?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q18-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 28,
+          "source_locator": "page:28",
+          "section_title": "3.3.1 Trust Algorithm Variations",
+          "char_start": 2845,
+          "char_end": 3439,
+          "text": "A criteria-based TA assumes a set of qualified attributes\nthat must be met before access is granted to a resource or an action (e.g., read/write) is\nallowed. These criteria are configured by the enterprise and should be independently\nconfigured for every resource. Access is granted or an action applied to a resource only if\nall the criteria are met. A score-based TA computes a confidence level based on values\nfor every data source and enterprise-configured weights. If the score is greater than the\nconfigured threshold value for the resource, access is granted, or the action is performed."
+        }
+      ],
+      "notes": "Criteria- vs score-based TA comparison (printed p.19, PDF p.28)."
+    },
+    {
+      "question_id": "q19",
+      "category": "comparison",
+      "query": "Why is a contextual trust algorithm better at detecting compromised credentials than a singular trust algorithm?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q19-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 29,
+          "source_locator": "page:29",
+          "section_title": "3.3.1 Trust Algorithm Variations",
+          "char_start": 297,
+          "char_end": 681,
+          "text": "A singular TA treats each request individually and does not\ntake the subject history into consideration when making its evaluation. This can allow\nfaster evaluations, but there is a risk that an attack can go undetected if it stays within a\nsubject’s allowed role. A contextual TA takes the subject or network agent’s recent\nhistory into consideration when evaluating access requests."
+        },
+        {
+          "evidence_id": "q19-e2",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 29,
+          "source_locator": "page:29",
+          "section_title": "3.3.1 Trust Algorithm Variations",
+          "char_start": 2412,
+          "char_end": 2634,
+          "text": "For example, if an\nemployee in the HR department of an agency normally accesses 20 to 30 employee records in a\ntypical workday, a contextual TA may send an alert if the access requests suddenly exceed 100\nrecords in a day."
+        }
+      ],
+      "notes": "Singular vs contextual TA + HR example (printed p.20, PDF p.29)."
+    },
+    {
+      "question_id": "q20",
+      "category": "definition",
+      "query": "What is the difference between the control plane and the data plane in ZTA?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q20-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 30,
+          "source_locator": "page:30",
+          "section_title": "3.4 Network/Environment Components",
+          "char_start": 674,
+          "char_end": 1027,
+          "text": "The control plane is used by various infrastructure components (both enterprise-owned and from\nservice providers) to maintain and configure assets; judge, grant, or deny access to resources; and\nperform any necessary operations to set up communication paths between resources. The data\nplane is used for actual communication between software components."
+        }
+      ],
+      "notes": "Control plane vs data plane definitions (printed p.21, PDF p.30)."
+    },
+    {
+      "question_id": "q21",
+      "category": "direct_fact",
+      "query": "How should an enterprise distinguish owned or managed assets without relying on spoofable identifiers?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q21-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 30,
+          "source_locator": "page:30",
+          "section_title": "3.4.1 Network Requirements to Support ZTA",
+          "char_start": 1662,
+          "char_end": 1979,
+          "text": "2. The enterprise must be able to distinguish between what assets are owned or\nmanaged by the enterprise and the devices’ current security posture. This is\ndetermined by enterprise-issued credentials and not using information that cannot be\nauthenticated information (e.g., network MAC addresses that can be spoofed)."
+        }
+      ],
+      "notes": "Network requirement 2 (printed p.21, PDF p.30)."
+    },
+    {
+      "question_id": "q22",
+      "category": "direct_fact",
+      "query": "In a multi-cloud ZTA deployment, how should an application in Cloud Provider A reach data in Cloud Provider B?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q22-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 33,
+          "source_locator": "page:33",
+          "section_title": "4.2 Multi-cloud/Cloud-to-Cloud Enterprise",
+          "char_start": 584,
+          "char_end": 828,
+          "text": "For performance and ease of\nmanagement, the application hosted in Cloud Provider A should be able to connect directly to the\ndata source hosted in Cloud Provider B rather than force the application to tunnel back through\nthe enterprise network."
+        },
+        {
+          "evidence_id": "q22-e2",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 34,
+          "source_locator": "page:34",
+          "section_title": "4.2 Multi-cloud/Cloud-to-Cloud Enterprise",
+          "char_start": 136,
+          "char_end": 283,
+          "text": "access points of each application/service and data source. The PE and PA may be services\nlocated in either cloud or even on a third cloud provider."
+        }
+      ],
+      "notes": "Cross-page multi-cloud use case (PDF p.33 and p.34)."
+    },
+    {
+      "question_id": "q23",
+      "category": "multi_part",
+      "query": "How can enterprises mitigate subversion of the ZTA decision process and denial-of-service threats to the PE/PA?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q23-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 37,
+          "source_locator": "page:37",
+          "section_title": "5.1 Subversion of ZTA Decision Process",
+          "char_start": 1205,
+          "char_end": 1373,
+          "text": "Mitigating associated risks\nmeans the PE and PA components must be properly configured and monitored, and any\nconfiguration changes must be logged and subject to audit."
+        },
+        {
+          "evidence_id": "q23-e2",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 37,
+          "source_locator": "page:37",
+          "section_title": "5.2 Denial-of-Service or Network Disruption",
+          "char_start": 1737,
+          "char_end": 1946,
+          "text": "Enterprises can mitigate this threat by having the policy\nenforcement reside in a properly secured cloud environment or be replicated in several locations\nfollowing guidance on cyber resiliency [SP 800-160v2]."
+        }
+      ],
+      "notes": "Multi-part mitigation across Sections 5.1 and 5.2 (printed p.28, PDF p.37)."
+    },
+    {
+      "question_id": "q24",
+      "category": "direct_fact",
+      "query": "How can an enterprise analyze encrypted network traffic that cannot be decrypted for deep packet inspection?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q24-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 39,
+          "source_locator": "page:39",
+          "section_title": "5.4 Visibility on the Network",
+          "char_start": 250,
+          "char_end": 506,
+          "text": "Machine learning techniques [Anderson] can be used to analyze traffic that\ncannot be decrypted and examined. Employing this type of machine learning would allow the\nenterprise to categorize traffic as valid or possibly malicious and subject to remediation."
+        }
+      ],
+      "notes": "Encrypted traffic metadata / ML analysis (printed p.30, PDF p.39)."
+    },
+    {
+      "question_id": "q25",
+      "category": "direct_fact",
+      "query": "What is the biggest risk of using non-person entities (NPEs) such as AI agents to manage ZTA configuration?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q25-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 40,
+          "source_locator": "page:40",
+          "section_title": "5.7 Use of Non-person Entities (NPE) in ZTA Administration",
+          "char_start": 289,
+          "char_end": 566,
+          "text": "The biggest risk when using automated technology for configuration and policy enforcement is\nthe possibility of false positives (innocuous actions mistaken for attacks) and false negatives\n(attacks mistaken for normal activity) impacting the security posture of the enterprise."
+        }
+      ],
+      "notes": "NPE false positives/negatives risk (printed p.31, PDF p.40)."
+    },
+    {
+      "question_id": "q26",
+      "category": "multi_part",
+      "query": "How does ZTA interact with the NIST Risk Management Framework (RMF) and the NIST Privacy Framework?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q26-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 41,
+          "source_locator": "page:41",
+          "section_title": "6.1 ZTA and NIST Risk Management Framework",
+          "char_start": 1412,
+          "char_end": 1736,
+          "text": "ZTA planning and implementation may change the authorization boundaries defined by the\nenterprise. This is due to the addition of new components (e.g., policy engine, policy\nadministrator, and PEPs) and a reduction of reliance on network perimeter defenses. The overall\nprocess described in the RMF will not change in a ZTA."
+        },
+        {
+          "evidence_id": "q26-e2",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 41,
+          "source_locator": "page:41",
+          "section_title": "6.2 Zero Trust and NIST Privacy Framework",
+          "char_start": 2855,
+          "char_end": 3132,
+          "text": "Organizations will need to identify any possible risks associated with\nintercepting, scanning, and logging network traffic [NISTIR 8062]. This may include actions\nsuch as informing users, obtaining consent (via a login page, banner, or similar), and educating\nenterprise users."
+        }
+      ],
+      "notes": "Intersection with RMF and Privacy Framework (printed p.32, PDF p.41)."
+    },
+    {
+      "question_id": "q27",
+      "category": "procedure",
+      "query": "Why might an organization operate a newly deployed zero trust workflow in reporting-only mode initially?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q27-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 49,
+          "source_locator": "page:49",
+          "section_title": "7.3.6 Initial Deployment and Monitoring",
+          "char_start": 2734,
+          "char_end": 3173,
+          "text": "The new ZT business workflow could be operated in reporting-only mode for some time to make\nsure the policies are effective and workable. This also allows the enterprise to gain an\nunderstanding of baseline asset and resource access requests, behavior, and communication\npatterns. Reporting-only means that access should be granted for most requests, and logs and\ntraces of connections should be compared with the initial developed policy."
+        }
+      ],
+      "notes": "Initial deployment reporting-only mode (printed p.40, PDF p.49)."
+    },
+    {
+      "question_id": "q28",
+      "category": "multi_part",
+      "query": "What systemic gap prevents smooth interoperability between different vendors' ZTA components?",
+      "evidence_spans": [
+        {
+          "evidence_id": "q28-e1",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 57,
+          "source_locator": "page:57",
+          "section_title": "B.3.3 Standardization of Interfaces Between Components",
+          "char_start": 556,
+          "char_end": 708,
+          "text": "Vendors too often\nrely on proprietary APIs provided by partner companies rather than standardized, vendor-\nindependent APIs to achieve this integration."
+        },
+        {
+          "evidence_id": "q28-e2",
+          "doc_id": "nist-sp-800-207",
+          "page_number": 57,
+          "source_locator": "page:57",
+          "section_title": "B.3.4 Emerging Standards that Address Overreliance on Proprietary APIs",
+          "char_start": 2617,
+          "char_end": 2902,
+          "text": "SDOs like the Internet Engineering\nTask Force (IETF) have specified protocols that may be useful in exchanging threat information\n(called XMPP-Grid [1]). The Cloud Security Alliance (CSA) has produced a framework for\nSoftware Defined Perimeter (SDP) [2] that may also be useful in ZTA."
+        }
+      ],
+      "notes": "Proprietary API interoperability gap and emerging standards (printed p.48, PDF p.57)."
+    }
+  ]
+}

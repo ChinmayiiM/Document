@@ -53,8 +53,11 @@ class Settings(BaseSettings):
     scanned_page_min_chars: int = Field(default=20, ge=0, le=500)
 
     # Chunking
+    chunking_strategy: Literal["token", "recursive_character"] = "token"
     chunk_size_tokens: int = Field(default=800, ge=1, le=8192)
     chunk_overlap_tokens: int = Field(default=120, ge=0, le=4096)
+    recursive_chunk_size_chars: int = Field(default=1000, ge=1, le=32000)
+    recursive_chunk_overlap_chars: int = Field(default=150, ge=0, le=16000)
     tokenizer_model: str | None = None
 
     # Embeddings
@@ -121,6 +124,11 @@ class Settings(BaseSettings):
     def _validate_chunking_bounds(self) -> "Settings":
         if self.chunk_overlap_tokens >= self.chunk_size_tokens:
             raise ValueError("chunk_overlap_tokens must be strictly less than chunk_size_tokens")
+        if self.recursive_chunk_overlap_chars >= self.recursive_chunk_size_chars:
+            raise ValueError(
+                "recursive_chunk_overlap_chars must be strictly less than "
+                "recursive_chunk_size_chars"
+            )
         if self.retrieval_top_k > self.retrieval_max_top_k:
             raise ValueError("retrieval_top_k must be less than or equal to retrieval_max_top_k")
         return self
