@@ -1,0 +1,97 @@
+# Render Infrastructure-as-Code Blueprint — Backend & Managed PostgreSQL
+# Scope: Phase 2 (Backend Web Service + Managed PostgreSQL with pgvector).
+# Note: Do not place real secrets (GEMINI_API_KEY, DATABASE_URL passwords) in this file.
+# Secrets marked `sync: false` must be entered manually in the Render Dashboard.
+
+databases:
+  - name: docqa-postgres
+    region: oregon
+    plan: basic-256mb
+    databaseName: docqa
+    user: docqa
+    postgresMajorVersion: "16"
+
+services:
+  - type: web
+    name: docqa-backend
+    region: oregon
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: standard
+    numInstances: 1
+    healthCheckPath: /health/ready
+    preDeployCommand: alembic upgrade head
+    disk:
+      name: docqa-data
+      mountPath: /var/data
+      sizeGB: 2
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: UVICORN_WORKERS
+        value: "1"
+      - key: RUN_MIGRATIONS_ON_STARTUP
+        value: "false"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: docqa-postgres
+          property: connectionString
+      - key: DB_POOL_SIZE
+        value: "3"
+      - key: DB_MAX_OVERFLOW
+        value: "5"
+      - key: STORAGE_DIR
+        value: /var/data/storage
+      - key: HF_HOME
+        value: /var/data/hf_cache
+      - key: EMBEDDING_MODEL
+        value: sentence-transformers/all-MiniLM-L6-v2
+      - key: EMBEDDING_DIMENSION
+        value: "384"
+      - key: EMBEDDING_BATCH_SIZE
+        value: "16"
+      - key: EMBEDDING_DEVICE
+        value: cpu
+      - key: PRELOAD_EMBEDDING_MODEL
+        value: "true"
+      - key: CHUNKING_STRATEGY
+        value: token
+      - key: FORWARDED_ALLOW_IPS
+        value: "127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: RATE_LIMIT_WINDOW_SECONDS
+        value: "60"
+      - key: PUBLIC_DEMO_MODE
+        value: "true"
+      - key: DEMO_ALLOW_UPLOADS
+        value: "true"
+      - key: DEMO_MAX_UPLOAD_SIZE_MB
+        value: "10"
+      - key: DEMO_MAX_EXTRACTION_PAGES
+        value: "150"
+      - key: DEMO_RATE_LIMIT_ANSWERS_PER_MINUTE
+        value: "10"
+      - key: DEMO_RATE_LIMIT_MESSAGES_PER_MINUTE
+        value: "10"
+      - key: DEMO_RATE_LIMIT_UPLOADS_PER_MINUTE
+        value: "3"
+      - key: DEMO_RATE_LIMIT_REINDEX_PER_MINUTE
+        value: "2"
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_TIMEOUT_SECONDS
+        value: "60"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false

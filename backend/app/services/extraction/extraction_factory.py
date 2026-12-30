@@ -15,7 +15,7 @@ class ExtractionFactory:
         self._extractors: dict[str, BaseExtractor] = {}
         self.register(
             PdfExtractor(
-                max_pages=settings.max_extraction_pages,
+                max_pages=settings.effective_max_extraction_pages,
                 max_chars=settings.max_extracted_chars_per_document,
                 scanned_page_min_chars=settings.scanned_page_min_chars,
             )

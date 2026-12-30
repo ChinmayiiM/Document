@@ -6,6 +6,10 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.demo_guard import (
+    enforce_demo_conversation_delete,
+    enforce_demo_conversation_detach,
+)
 from app.db.session import get_db
 from app.schemas.common import ErrorResponse
 from app.schemas.conversation import (
@@ -125,7 +129,11 @@ def rename_conversation(
     "/{conversation_id}",
     response_model=ConversationDeleteResponse,
     status_code=status.HTTP_200_OK,
-    responses={status.HTTP_404_NOT_FOUND: {"model": ErrorResponse}},
+    dependencies=[Depends(enforce_demo_conversation_delete)],
+    responses={
+        status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
+        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse},
+    },
     summary="Delete a conversation and its messages/citations",
 )
 def delete_conversation(
@@ -195,7 +203,11 @@ def list_attached_documents(
     "/{conversation_id}/documents/{document_id}",
     response_model=ConversationDocumentDetachResponse,
     status_code=status.HTTP_200_OK,
-    responses={status.HTTP_404_NOT_FOUND: {"model": ErrorResponse}},
+    dependencies=[Depends(enforce_demo_conversation_detach)],
+    responses={
+        status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
+        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse},
+    },
     summary="Remove a document association from a conversation",
 )
 def detach_document(

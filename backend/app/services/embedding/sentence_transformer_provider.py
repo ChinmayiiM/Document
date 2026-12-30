@@ -1,6 +1,7 @@
 """Sentence Transformers local embedding provider with managed model reuse."""
 
 import logging
+import os
 import threading
 from collections.abc import Callable, Sequence
 from typing import Any
@@ -58,6 +59,16 @@ class SentenceTransformerEmbeddingProvider(BaseEmbeddingProvider):
         """Clear cached model instances (primarily for test isolation)."""
         with cls._cache_lock:
             cls._model_cache.clear()
+
+    def preload(self) -> dict[str, Any]:
+        """Eagerly load and validate the embedding model, returning safe diagnostics."""
+        self._get_model()
+        return {
+            "model_name": self.model_name,
+            "expected_dimension": self.expected_dimension,
+            "device": self.device,
+            "hf_home": os.environ.get("HF_HOME") or "default",
+        }
 
     def _get_model(self) -> Any:
         """Return a managed reusable model instance, validating its output dimension."""

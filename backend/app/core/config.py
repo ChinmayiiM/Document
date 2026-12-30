@@ -6,7 +6,45 @@ from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy.engine import URL
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import ArgumentError
+
+
+def normalize_database_url(raw_url: str) -> str:
+    """Normalize supported PostgreSQL URLs to SQLAlchemy's postgresql+psycopg2 driver.
+
+    Preserves credentials, host, port, database, and query parameters verbatim without
+    mutating environment variables or exposing secrets in error messages.
+    """
+    cleaned = raw_url.strip()
+    if not cleaned:
+        raise ValueError("DATABASE_URL cannot be empty.")
+
+    lowered = cleaned.lower()
+    if lowered.startswith("postgres://"):
+        normalized = "postgresql+psycopg2://" + cleaned[len("postgres://") :]
+    elif lowered.startswith("postgresql://"):
+        normalized = "postgresql+psycopg2://" + cleaned[len("postgresql://") :]
+    elif lowered.startswith("postgresql+psycopg2://"):
+        normalized = cleaned
+    else:
+        scheme = cleaned.split("://", 1)[0] if "://" in cleaned else "<missing-scheme>"
+        raise ValueError(
+            f"Unsupported DATABASE_URL scheme '{scheme}'. "
+            "Expected postgres://, postgresql://, or postgresql+psycopg2://."
+        )
+
+    try:
+        parsed = make_url(normalized)
+    except ArgumentError as exc:
+        raise ValueError(
+            "Invalid DATABASE_URL format. Verify host, port, database, and query parameters."
+        ) from exc
+
+    if not parsed.host or not parsed.database:
+        raise ValueError("DATABASE_URL must include both a host and a database name.")
+
+    return normalized
 
 
 class Settings(BaseSettings):
@@ -17,6 +55,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     # Application
@@ -88,7 +127,31 @@ class Settings(BaseSettings):
     conversation_history_max_chars: int = Field(default=4000, ge=0, le=32000)
     conversation_max_title_length: int = Field(default=255, ge=1, le=255)
 
-    @field_validator("database_url", "tokenizer_model", "gemini_api_key", mode="before")
+    # Model Cache & Initialization
+    hf_home: str | None = None
+    preload_embedding_model: bool = False
+
+    # API Rate Limiting (per-IP in-memory sliding window for single-instance deploys)
+    rate_limit_enabled: bool = False
+    rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
+    rate_limit_answers_per_minute: int = Field(default=20, ge=1, le=1000)
+    rate_limit_messages_per_minute: int = Field(default=20, ge=1, le=1000)
+    rate_limit_uploads_per_minute: int = Field(default=5, ge=1, le=1000)
+    rate_limit_reindex_per_minute: int = Field(default=5, ge=1, le=1000)
+    trust_proxy_headers: bool = False
+    trusted_proxy_hops: int = Field(default=1, ge=1, le=10)
+
+    # Public Demo Mode Safeguards
+    public_demo_mode: bool = False
+    demo_allow_uploads: bool = True
+    demo_max_upload_size_mb: int = Field(default=10, ge=1, le=500)
+    demo_max_extraction_pages: int = Field(default=150, ge=1, le=10000)
+    demo_rate_limit_answers_per_minute: int = Field(default=10, ge=1, le=1000)
+    demo_rate_limit_messages_per_minute: int = Field(default=10, ge=1, le=1000)
+    demo_rate_limit_uploads_per_minute: int = Field(default=3, ge=1, le=1000)
+    demo_rate_limit_reindex_per_minute: int = Field(default=2, ge=1, le=1000)
+
+    @field_validator("database_url", "tokenizer_model", "gemini_api_key", "hf_home", mode="before")
     @classmethod
     def _empty_str_to_none(cls, value: str | None) -> str | None:
         if isinstance(value, str) and not value.strip():
@@ -133,11 +196,20 @@ class Settings(BaseSettings):
             raise ValueError("retrieval_top_k must be less than or equal to retrieval_max_top_k")
         return self
 
+    @field_validator("database_url")
+    @classmethod
+    def _validate_database_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        # Validate format early without mutating env vars or leaking credentials.
+        normalize_database_url(value)
+        return value
+
     @property
     def sqlalchemy_database_url(self) -> str:
-        """Return explicit database_url or construct a PostgreSQL+psycopg2 URL."""
+        """Return normalized database_url or construct a PostgreSQL+psycopg2 URL."""
         if self.database_url:
-            return self.database_url
+            return normalize_database_url(self.database_url)
         url = URL.create(
             drivername="postgresql+psycopg2",
             username=self.postgres_user,
@@ -172,9 +244,66 @@ class Settings(BaseSettings):
         return Path(self.storage_dir).resolve()
 
     @property
+    def resolved_hf_home_path(self) -> Path | None:
+        """Return resolved Hugging Face cache directory when explicitly configured."""
+        if not self.hf_home:
+            return None
+        return Path(self.hf_home).resolve()
+
+    @property
+    def effective_max_upload_size_mb(self) -> int:
+        """Return effective upload size cap, applying stricter demo limits when active."""
+        if self.public_demo_mode:
+            return min(self.max_upload_size_mb, self.demo_max_upload_size_mb)
+        return self.max_upload_size_mb
+
+    @property
     def max_upload_size_bytes(self) -> int:
         """Return maximum allowed upload size in bytes."""
-        return self.max_upload_size_mb * 1024 * 1024
+        return self.effective_max_upload_size_mb * 1024 * 1024
+
+    @property
+    def effective_max_extraction_pages(self) -> int:
+        """Return effective page cap, applying stricter demo limits when active."""
+        if self.public_demo_mode:
+            return min(self.max_extraction_pages, self.demo_max_extraction_pages)
+        return self.max_extraction_pages
+
+    @property
+    def effective_rate_limit_enabled(self) -> bool:
+        """Enable rate limiting explicitly or whenever public demo mode is active."""
+        return self.rate_limit_enabled or self.public_demo_mode
+
+    @property
+    def effective_rate_limit_answers_per_minute(self) -> int:
+        """Return effective per-IP answer limit per window."""
+        if self.public_demo_mode:
+            return min(self.rate_limit_answers_per_minute, self.demo_rate_limit_answers_per_minute)
+        return self.rate_limit_answers_per_minute
+
+    @property
+    def effective_rate_limit_messages_per_minute(self) -> int:
+        """Return effective per-IP conversation message limit per window."""
+        if self.public_demo_mode:
+            return min(
+                self.rate_limit_messages_per_minute,
+                self.demo_rate_limit_messages_per_minute,
+            )
+        return self.rate_limit_messages_per_minute
+
+    @property
+    def effective_rate_limit_uploads_per_minute(self) -> int:
+        """Return effective per-IP document upload limit per window."""
+        if self.public_demo_mode:
+            return min(self.rate_limit_uploads_per_minute, self.demo_rate_limit_uploads_per_minute)
+        return self.rate_limit_uploads_per_minute
+
+    @property
+    def effective_rate_limit_reindex_per_minute(self) -> int:
+        """Return effective per-IP document reindex limit per window."""
+        if self.public_demo_mode:
+            return min(self.rate_limit_reindex_per_minute, self.demo_rate_limit_reindex_per_minute)
+        return self.rate_limit_reindex_per_minute
 
     @property
     def resolved_tokenizer_model(self) -> str:

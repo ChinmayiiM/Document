@@ -106,6 +106,30 @@ class DocumentStorageService:
             logger.error("Failed to initialize document storage directories.")
             raise StorageOperationError("Unable to initialize document storage.") from exc
 
+    def ensure_writable(self) -> Path:
+        """Initialize storage subdirectories and verify write/delete permissions."""
+        self._ensure_directories()
+        probe_path: Path | None = None
+        try:
+            fd, raw_path = tempfile.mkstemp(prefix=".write_probe_", dir=self.tmp_root)
+            probe_path = Path(raw_path)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(b"ok")
+            probe_path.unlink(missing_ok=True)
+        except OSError as exc:
+            if probe_path is not None:
+                probe_path.unlink(missing_ok=True)
+            logger.error(
+                "Document storage directory is not writable (error=%s). "
+                "Verify mount permissions for the configured STORAGE_DIR.",
+                type(exc).__name__,
+            )
+            raise StorageOperationError(
+                "Document storage directory is not writable. "
+                "Check directory ownership and permissions for STORAGE_DIR."
+            ) from exc
+        return self.storage_root
+
     def resolve_safe_path(self, relative_storage_path: str) -> Path:
         """Resolve a stored relative path and strictly prevent path traversal."""
         if not relative_storage_path or "\x00" in relative_storage_path:
@@ -257,7 +281,7 @@ class DocumentStorageService:
                     if total_bytes > max_bytes:
                         raise PayloadTooLargeError(
                             f"Uploaded file exceeds the maximum allowed size of "
-                            f"{self.settings.max_upload_size_mb} MB."
+                            f"{self.settings.effective_max_upload_size_mb} MB."
                         )
                     sha256.update(chunk)
                     tmp_file.write(chunk)

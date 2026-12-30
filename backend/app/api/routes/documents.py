@@ -6,6 +6,11 @@ from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.demo_guard import (
+    enforce_demo_document_delete,
+    enforce_demo_document_reindex,
+    enforce_demo_document_upload,
+)
 from app.db.session import get_db
 from app.models.document import DocumentStatus
 from app.schemas.common import ErrorResponse
@@ -30,10 +35,13 @@ def get_document_service(settings: Settings = Depends(get_settings)) -> Document
     "/upload",
     response_model=DocumentUploadResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(enforce_demo_document_upload)],
     responses={
         status.HTTP_400_BAD_REQUEST: {"model": ErrorResponse},
+        status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
         status.HTTP_413_CONTENT_TOO_LARGE: {"model": ErrorResponse},
         status.HTTP_415_UNSUPPORTED_MEDIA_TYPE: {"model": ErrorResponse},
+        status.HTTP_429_TOO_MANY_REQUESTS: {"model": ErrorResponse},
         status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ErrorResponse},
     },
     summary="Upload and extract a document (PDF, DOCX, TXT)",
@@ -125,8 +133,11 @@ def get_document_status(
     "/{document_id}/reindex",
     response_model=DocumentStatusResponse,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(enforce_demo_document_reindex)],
     responses={
+        status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
         status.HTTP_404_NOT_FOUND: {"model": ErrorResponse},
+        status.HTTP_429_TOO_MANY_REQUESTS: {"model": ErrorResponse},
         status.HTTP_500_INTERNAL_SERVER_ERROR: {"model": ErrorResponse},
     },
     summary="Idempotently re-chunk and re-embed a document",
@@ -145,7 +156,11 @@ def reindex_document(
     "/{document_id}",
     response_model=DocumentDeleteResponse,
     status_code=status.HTTP_200_OK,
-    responses={status.HTTP_404_NOT_FOUND: {"model": ErrorResponse}},
+    dependencies=[Depends(enforce_demo_document_delete)],
+    responses={
+        status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},
+        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse},
+    },
     summary="Delete a document, its extracted content, and its stored file",
 )
 def delete_document(

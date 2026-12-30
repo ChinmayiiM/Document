@@ -291,3 +291,37 @@ class LLMGenerationError(AppException):
             error_code="llm_generation_error",
             details=details,
         )
+
+
+class RateLimitExceededError(AppException):
+    """Raised when a client exceeds the configured API rate limit."""
+
+    def __init__(
+        self,
+        message: str = "Rate limit exceeded. Please try again later.",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            status_code=429,
+            error_code="rate_limit_exceeded",
+            details=details,
+        )
+
+
+class DemoModeRestrictedError(AppException):
+    """Raised when an operation is disabled in public demo mode."""
+
+    def __init__(
+        self,
+        message: str = "This operation is disabled in public demo mode.",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            status_code=403,
+            error_code="demo_mode_restricted",
+            details=details,
+        )
